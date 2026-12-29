@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-29（WSL2 `Ubuntu-24.04` 已激活，**成功全量编译 `SILICIUM_UEFI.fd` 与 `uefi-boot.img`**；锁定纯 macOS 27.3 `feat/mali-panvk-m2v2` 路线）
-- **当前阶段**：**Phase 1 引导链（UEFI + BootShim + DTB）已在 WSL2 端到端编译成功！累计真实二进制产物 17 项**。等待实机连接核验 12 GB 内存分布，并可立即在 WSL2 搭建 `/opt/unixnu-linux` 编译 macOS 27.3 XNU 内核。
+- **最后更新**：2026-12-30（WSL2 `Ubuntu-24.04` 已完成 **`SILICIUM_UEFI.fd` + `uefi-boot.img` 全量编译** 与 **`/opt/unixnu-linux` XNU 交叉编译工具链全量编译**；锁定纯 macOS 27.3 `feat/mali-panvk-m2v2` 路线）
+- **当前阶段**：**Phase 1 引导链（UEFI + BootShim + DTB）与 Linux XNU 交叉工具链（定制 Clang 24 + `ld64-956.6` + `migcom` + `iig` + `lzfse`）已在 WSL2 全部编通！** 等待平板从车上取回执行只读 12 GB 硬件核验，以及用户授权下载 macOS 27.3 (`26C5035r`) 必要内核/镜像基础文件。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
 
 ---

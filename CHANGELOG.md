@@ -1,5 +1,10 @@
 # CHANGELOG.md — 项目变更日志
 
+## [0.1.3] - 2026-12-30（WSL2 `/opt/unixnu-linux` XNU 交叉编译工具链全量构建通过）
+
+### Added & Verified
+- 新增 [build_xnu_toolchain_wsl.sh](scripts/linux/build_xnu_toolchain_wsl.sh)，在 WSL2 Ubuntu 24.04 下零报错构建并验证 `/opt/unixnu-linux`：定制 AArch64 Clang 24（含 `__builtin_xnu_type_*` 补丁）、`cctools-port ld64-956.6`、`migcom`、`iig`、`lzfse` 及 `xcrun`/`plutil`/`codesign` Linux 垫片。
+
 ## [0.1.2] - 2026-12-29（WSL2 激活与 TB375FC Mu-Silicium UEFI 全量编译成功）
 
 ### Added & Verified
