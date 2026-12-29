@@ -10,9 +10,7 @@
     powershell -ExecutionPolicy Bypass -File scripts/windows/device_info.ps1
     ```
   - 核心确认：**设备型号**（`TB375FC` 或其他机型）、**内存容量**（核验是否为 **12 GB RAM** 及物理 DRAM 分布，评估 `patches/xnu-start-s-ram8g.patch` 448 MiB 钳位与 UEFI `MemoryMap.h`）、**面板型号**（天马 vs 京东方 BOE）、**存储容量**（128 GB vs 256 GB）与 **当前系统版本**。
-- [ ] **2. 重启主机进入 BIOS 开启 Intel VT-x（解锁本地 WSL2 Ubuntu 24.04）**
-  - 进入 ASUS ROG STRIX Z370-F GAMING BIOS → `Advanced` → `CPU Configuration` → `Intel (VMX) Virtualization Technology` → **`Enabled`** → `F10` 保存重启。
-  - 重启后验证 `wsl -d Ubuntu-24.04 -- uname -a` 正常输出即可通知 Agent 继续全量编译。
+- [x] **2. 重启主机进入 BIOS 开启 Intel VT-x（已完成！WSL2 Ubuntu 24.04 已激活并编出 `SILICIUM_UEFI.fd`）**
 - [ ] **3. 决策是否启用 GitHub Actions `macos-26` 云端编译或借用 M1 MacBook Air**
   - 先在 Windows + WSL2 上复现 UEFI、XNU 与 `feat/mali-panvk-m2v2`（macOS 27.3）可本地编译的组件；进入 `NativeAdrenoMetal.bundle`（ObjC++）、`libvulkan_panfrost.dylib`（arm64e Darwin）、`metal2vulkan` 与 APFS/IPSW 打包阶段时再按需借用 M1 MacBook Air。
 

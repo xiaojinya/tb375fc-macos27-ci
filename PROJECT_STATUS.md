@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-29（已切换为 **纯 macOS 27.3 `feat/mali-panvk-m2v2` 路线**，彻底放弃 iPadOS）
-- **当前阶段**：**Phase 0（源码与环境准备）已完成，核心工作分支已切换至 `forks/UniXNU-tb375fc` 的 `dev/macos-mali-panvk`（基于 `origin/feat/mali-panvk-m2v2 @ 200084e`），等待两项人工前置条件解锁全量 macOS 构建与 12 GB 实机核验**。
+- **最后更新**：2026-12-29（WSL2 `Ubuntu-24.04` 已激活，**成功全量编译 `SILICIUM_UEFI.fd` 与 `uefi-boot.img`**；锁定纯 macOS 27.3 `feat/mali-panvk-m2v2` 路线）
+- **当前阶段**：**Phase 1 引导链（UEFI + BootShim + DTB）已在 WSL2 端到端编译成功！累计真实二进制产物 17 项**。等待实机连接核验 12 GB 内存分布，并可立即在 WSL2 搭建 `/opt/unixnu-linux` 编译 macOS 27.3 XNU 内核。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
 
 ---
@@ -39,6 +39,6 @@
 
 ## 二、当前已核实阻塞项
 
-1. **🔴 阻塞项 1（主机 BIOS）**：主板 BIOS 关闭了 Intel VT-x（`Virtualization Enabled In Firmware: No`），导致已安装的 WSL2 `Ubuntu-24.04` 报错 `HCS_E_HYPERV_NOT_INSTALLED`，阻塞本地 Linux XNU 内核与 EDK2 UEFI 编译。
-2. **🔴 阻塞项 2（实机未连接）**：用户的联想平板尚未通过 USB 连接授权 ADB，真实型号（是否为 `TB375FC`）、面板（天马 vs BOE）及存储容量（**128 GB UFS 3.1 vs 256 GB UFS 4.0**）均待核实。
-3. **🟡 阻塞项 3（Apple SDK）**：`NativeAdrenoMetal.bundle`（ObjC++）、`ShengAudioPlugIn` 及 APFS `data.dbr` 种子需要 Xcode/macOS SDK，后续可选择 **GitHub Actions `macos-26` 免费 Runner** 或临时借用 **M1 MacBook Air** 解决。
+1. **🟢 已解除（主机 BIOS / WSL2）**：Intel VT-x 已开启，WSL2 `Ubuntu-24.04.5 LTS`（6C / 7.7 GiB RAM / 939 GB ext4）已就绪并完成 `SILICIUM_UEFI.fd`（8.0 MiB）与 `uefi-boot.img`（604 KiB）全量编译。
+2. **🔴 阻塞项 1（实机未连接，平板在车上）**：用户平板尚未通过 USB 连接授权 ADB，12 GB 物理 DRAM 分布（`MemoryMapLib.c` 与 `xnu-start-s-ram8g.patch` 适配）、面板（天马 vs BOE）及存储容量（128 GB vs 256 GB）均待实机只读核验。
+3. **🟡 阻塞项 2（macOS 专属用户态组件）**：`NativeAdrenoMetal.bundle`（ObjC++ `arm64e`）、Mesa PanVK v11 `libvulkan_panfrost.dylib`（`xcrun --sdk macosx`）及 `hdiutil` APFS 镜像封装需要 macOS 环境（后续按需借用 M1 MacBook Air）；XNU 内核本身已确认可通过 `UniXNU/scripts/linux/setup-toolchain.py` 在 WSL2 交叉编译。

@@ -1,0 +1,6 @@
+=== [1/4] Fetch otti83 mt6897-uefi patches (0012-0017) ===
+Cloning into '/root/lenovo-appleos-work/loader-build/otti'...
+Updating files: 100% (2/2)Updating files: 100% (2/2), done.
+=== [2/4] Clone and patch xnu-kernel-mtk-helio ===
+Cloning into 'base'...
+fatal: could not read Username for 'https://github.com': terminal prompts disabled

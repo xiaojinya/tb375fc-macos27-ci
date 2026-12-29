@@ -1,0 +1,125 @@
+=== [1/4] Stage device & UniXNU framework on native ext4 (/root/lenovo-appleos-work/uefi-build) ===
+Pinned FRAMEWORK_REV=5dc00d201496a1e7a72d1f5db23f041eb94ace1c
+From https://github.com/UniXNU/UniXNU
+ * branch              5dc00d201496a1e7a72d1f5db23f041eb94ace1c -> FETCH_HEAD
+=== [2/4] Apply prepare-xnu-source.patch & init DarwinBoot submodule ===
+Submodule 'drivers/DarwinBoot' (https://github.com/UniXNU/DarwinBoot.git) registered for path 'drivers/DarwinBoot'
+Cloning into '/root/lenovo-appleos-work/uefi-build/framework/drivers/DarwinBoot'...
+From https://github.com/UniXNU/DarwinBoot
+ * branch            3c75734014cdab0acd9541e88057b7606ee7ae08 -> FETCH_HEAD
+Submodule path 'drivers/DarwinBoot': checked out '3c75734014cdab0acd9541e88057b7606ee7ae08'
+unixnu: on Linux the kernel step uses the toolchain of scripts/linux/setup-toolchain.py; --skip-setup and seed-data-grow need macOS hdiutil
+== configuration bootstrap_defconfig -> /root/lenovo-appleos-work/uefi-build/framework/out/tb375fc/ipados-27.0.1-24A446/bootstrap/.config
+unixnu: on Linux the kernel step uses the toolchain of scripts/linux/setup-toolchain.py; --skip-setup and seed-data-grow need macOS hdiutil
+== submodules /root/lenovo-appleos-work/uefi-build/framework
+== tree /root/lenovo-appleos-work/uefi-build/framework/out/tb375fc/ipados-27.0.1-24A446/bootstrap/tree
+=== [3/4] Build Mu-Silicium UEFI + Plan A boot.img ===
+== clone Mu-Silicium 964a886f
+Submodule 'Binaries' (https://github.com/Project-Silicium/Device-Binaries.git) registered for path 'Binaries'
+Submodule 'Common/Mu' (https://github.com/microsoft/mu_plus.git) registered for path 'Common/Mu'
+Submodule 'Common/Mu_OEM_Sample' (https://github.com/microsoft/mu_oem_sample.git) registered for path 'Common/Mu_OEM_Sample'
+Submodule 'Silicium-ACPI' (https://github.com/Project-Silicium/Silicium-ACPI.git) registered for path 'Silicium-ACPI'
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/Mu-Silicium/Binaries'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/Mu-Silicium/Common/Mu'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/Mu-Silicium/Common/Mu_OEM_Sample'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/Mu-Silicium/Silicium-ACPI'...
+From https://github.com/Project-Silicium/Device-Binaries
+ * branch              b36d6529fa2a51c602bffefdee545feb098f2bde -> FETCH_HEAD
+Submodule path 'Binaries': checked out 'b36d6529fa2a51c602bffefdee545feb098f2bde'
+From https://github.com/microsoft/mu_plus
+ * branch            d491bf02de6974425e247e4b7d33a99b6d66d225 -> FETCH_HEAD
+Submodule path 'Common/Mu': checked out 'd491bf02de6974425e247e4b7d33a99b6d66d225'
+From https://github.com/microsoft/mu_oem_sample
+ * branch            841317731fb907cd366222d831a96ab0974b4101 -> FETCH_HEAD
+Submodule path 'Common/Mu_OEM_Sample': checked out '841317731fb907cd366222d831a96ab0974b4101'
+From https://github.com/Project-Silicium/Silicium-ACPI
+ * branch            94896d455b758765f9cef0dc60e1bc447f53bee5 -> FETCH_HEAD
+Submodule path 'Silicium-ACPI': checked out '94896d455b758765f9cef0dc60e1bc447f53bee5'
+== clone Mu_Basecore 7e2a44a (release/202511)
+Submodule 'BaseTools/Source/C/BrotliCompress/brotli' (https://github.com/google/brotli) registered for path 'BaseTools/Source/C/BrotliCompress/brotli'
+Submodule 'MdeModulePkg/Library/BrotliCustomDecompressLib/brotli' (https://github.com/google/brotli) registered for path 'MdeModulePkg/Library/BrotliCustomDecompressLib/brotli'
+Submodule 'MdePkg/Library/BaseFdtLib/libfdt' (https://github.com/devicetree-org/pylibfdt.git) registered for path 'MdePkg/Library/BaseFdtLib/libfdt'
+Submodule 'MdePkg/Library/MipiSysTLib/mipisyst' (https://github.com/MIPI-Alliance/public-mipi-sys-t.git) registered for path 'MdePkg/Library/MipiSysTLib/mipisyst'
+Submodule 'SecurityPkg/DeviceSecurity/SpdmLib/libspdm' (https://github.com/DMTF/libspdm.git) registered for path 'SecurityPkg/DeviceSecurity/SpdmLib/libspdm'
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/edk2-202511/BaseTools/Source/C/BrotliCompress/brotli'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/edk2-202511/MdeModulePkg/Library/BrotliCustomDecompressLib/brotli'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/edk2-202511/MdePkg/Library/BaseFdtLib/libfdt'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/edk2-202511/MdePkg/Library/MipiSysTLib/mipisyst'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/tmp/edk2-202511/SecurityPkg/DeviceSecurity/SpdmLib/libspdm'...
+From https://github.com/google/brotli
+ * branch            e230f474b87134e8c6c85b630084c612057f253e -> FETCH_HEAD
+Submodule path 'BaseTools/Source/C/BrotliCompress/brotli': checked out 'e230f474b87134e8c6c85b630084c612057f253e'
+From https://github.com/google/brotli
+ * branch            e230f474b87134e8c6c85b630084c612057f253e -> FETCH_HEAD
+Submodule path 'MdeModulePkg/Library/BrotliCustomDecompressLib/brotli': checked out 'e230f474b87134e8c6c85b630084c612057f253e'
+From https://github.com/devicetree-org/pylibfdt
+ * branch            cfff805481bdea27f900c32698171286542b8d3c -> FETCH_HEAD
+Submodule path 'MdePkg/Library/BaseFdtLib/libfdt': checked out 'cfff805481bdea27f900c32698171286542b8d3c'
+From https://github.com/MIPI-Alliance/public-mipi-sys-t
+ * branch            370b5944c046bab043dd8b133727b2135af7747a -> FETCH_HEAD
+Submodule path 'MdePkg/Library/MipiSysTLib/mipisyst': checked out '370b5944c046bab043dd8b133727b2135af7747a'
+From https://github.com/DMTF/libspdm
+ * branch            98ef964e1e9a0c39c7efb67143d3a13a819432e0 -> FETCH_HEAD
+Submodule path 'SecurityPkg/DeviceSecurity/SpdmLib/libspdm': checked out '98ef964e1e9a0c39c7efb67143d3a13a819432e0'
+== overlay the TB375FC platform package
+== apply TB375FC DarwinBoot Entry.S PoC cache-clean patch
+patching file DarwinBootPkg/Driver/Entry.S
+== EDK II build
+unixnu: on Linux the kernel step uses the toolchain of scripts/linux/setup-toolchain.py; --skip-setup and seed-data-grow need macOS hdiutil
+== submodules /root/lenovo-appleos-work/uefi-build/framework
+== submodules: drivers/DarwinBoot has local changes, not updated
+== fetch https://github.com/microsoft/mu_basecore.git cfb93724a06f
++ git -C /root/lenovo-appleos-work/uefi-build/framework/out/feeds/mu_basecore-8f10084c fetch -q --depth 1 origin cfb93724a06ff86ff5ba971413368a7809ee42a5
++ git -C /root/lenovo-appleos-work/uefi-build/framework/out/feeds/mu_basecore-8f10084c submodule update --init --depth 1 -- MdePkg/Library/BaseFdtLib/libfdt MdePkg/Library/MipiSysTLib/mipisyst BaseTools/Source/C/BrotliCompress/brotli MdeModulePkg/Library/BrotliCustomDecompressLib/brotli SecurityPkg/DeviceSecurity/SpdmLib/libspdm
+Submodule 'BaseTools/Source/C/BrotliCompress/brotli' (https://github.com/google/brotli) registered for path 'BaseTools/Source/C/BrotliCompress/brotli'
+Submodule 'MdeModulePkg/Library/BrotliCustomDecompressLib/brotli' (https://github.com/google/brotli) registered for path 'MdeModulePkg/Library/BrotliCustomDecompressLib/brotli'
+Submodule 'MdePkg/Library/BaseFdtLib/libfdt' (https://github.com/devicetree-org/pylibfdt.git) registered for path 'MdePkg/Library/BaseFdtLib/libfdt'
+Submodule 'MdePkg/Library/MipiSysTLib/mipisyst' (https://github.com/MIPI-Alliance/public-mipi-sys-t.git) registered for path 'MdePkg/Library/MipiSysTLib/mipisyst'
+Submodule 'SecurityPkg/DeviceSecurity/SpdmLib/libspdm' (https://github.com/DMTF/libspdm.git) registered for path 'SecurityPkg/DeviceSecurity/SpdmLib/libspdm'
+Cloning into '/root/lenovo-appleos-work/uefi-build/framework/out/feeds/mu_basecore-8f10084c/BaseTools/Source/C/BrotliCompress/brotli'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/framework/out/feeds/mu_basecore-8f10084c/MdeModulePkg/Library/BrotliCustomDecompressLib/brotli'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/framework/out/feeds/mu_basecore-8f10084c/MdePkg/Library/BaseFdtLib/libfdt'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/framework/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst'...
+Cloning into '/root/lenovo-appleos-work/uefi-build/framework/out/feeds/mu_basecore-8f10084c/SecurityPkg/DeviceSecurity/SpdmLib/libspdm'...
+From https://github.com/google/brotli
+ * branch            e230f474b87134e8c6c85b630084c612057f253e -> FETCH_HEAD
+Submodule path 'BaseTools/Source/C/BrotliCompress/brotli': checked out 'e230f474b87134e8c6c85b630084c612057f253e'
+From https://github.com/google/brotli
+ * branch            e230f474b87134e8c6c85b630084c612057f253e -> FETCH_HEAD
+Submodule path 'MdeModulePkg/Library/BrotliCustomDecompressLib/brotli': checked out 'e230f474b87134e8c6c85b630084c612057f253e'
+From https://github.com/devicetree-org/pylibfdt
+ * branch            cfff805481bdea27f900c32698171286542b8d3c -> FETCH_HEAD
+Submodule path 'MdePkg/Library/BaseFdtLib/libfdt': checked out 'cfff805481bdea27f900c32698171286542b8d3c'
+From https://github.com/MIPI-Alliance/public-mipi-sys-t
+ * branch            370b5944c046bab043dd8b133727b2135af7747a -> FETCH_HEAD
+Submodule path 'MdePkg/Library/MipiSysTLib/mipisyst': checked out '370b5944c046bab043dd8b133727b2135af7747a'
+From https://github.com/DMTF/libspdm
+ * branch            f55cf6d48ec69b4ac60a63903e9c6a2cb0fd155d -> FETCH_HEAD
+Submodule path 'SecurityPkg/DeviceSecurity/SpdmLib/libspdm': checked out 'f55cf6d48ec69b4ac60a63903e9c6a2cb0fd155d'
+== tree /root/lenovo-appleos-work/uefi-build/framework/out/tb375fc/ipados-27.0.1-24A446/bootstrap/tree
+== firmware: Mu-Silicium
+== firmware: building BaseTools
++ make -C /root/lenovo-appleos-work/uefi-build/tmp/edk2-202511/BaseTools/Source/C -j6
++ build -p Platforms/Lenovo/tb375fcPkg/tb375fc.dsc -a AARCH64 -b DEBUG -t CLANGPDB -n 6 -D FD_BASE=0x40000000 -D FD_SIZE=0x800000 -D FD_BLOCKS=2048 -D DEVICE_MODEL=TB375FC
+== firmware: /root/lenovo-appleos-work/uefi-build/tmp/Mu-Silicium/Build/tb375fcPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd
+-rw-r--r-- 1 root root 8388608 Dec 29 23:19 /root/lenovo-appleos-work/uefi-build/tmp/Mu-Silicium/Build/tb375fcPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd
+91311553c6edd39f0c09129ebfc4d45c4f6959ed2ae620e8b4a9c2625f1da9a2  /root/lenovo-appleos-work/uefi-build/tmp/Mu-Silicium/Build/tb375fcPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd
+== BootShim + board DTB + boot.img (Plan A: FD as the gzip kernel, zero ramdisk)
+unixnu: on Linux the kernel step uses the toolchain of scripts/linux/setup-toolchain.py; --skip-setup and seed-data-grow need macOS hdiutil
+== ramdisk: empty; build payload or pass --ramdisk FILE to include configured boot entries
+== bootimg
+== bootimg: /root/lenovo-appleos-work/uefi-build/framework/out/tb375fc/ipados-27.0.1-24A446/bootstrap/boot/boot.img (618496 bytes)
+/root/lenovo-appleos-work/uefi-build/framework/out/tb375fc/ipados-27.0.1-24A446/bootstrap/boot/boot.img
+-rw-r--r-- 1 root root 618496 Dec 29 23:19 /root/lenovo-appleos-work/uefi-build/framework/out/tb375fc/ipados-27.0.1-24A446/bootstrap/boot/boot.img
+1ef3247a01ea2d2afd96412e3b0f60a8e604d3c947ae77bebd4e642122db5bb8  /root/lenovo-appleos-work/uefi-build/framework/out/tb375fc/ipados-27.0.1-24A446/bootstrap/boot/boot.img
+=== [4/4] Build Plan B 100MiB BootShim & export artifacts ===
+=== Artifact SHA-256 ===
+91311553c6edd39f0c09129ebfc4d45c4f6959ed2ae620e8b4a9c2625f1da9a2  /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/SILICIUM_UEFI.fd
+5d89d85e2a57c42e6eef797c17b881d6f865121985274bbcd9b87481af3ac7d7  /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/BootShim-planB-100m.bin
+be463b76f23022bbb15bd418e318fdfca3830af75cd006c93f947494f610ade7  /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/tb375fc-board.dtb
+1ef3247a01ea2d2afd96412e3b0f60a8e604d3c947ae77bebd4e642122db5bb8  /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/uefi-boot.img
+-rwxrwxrwx 1 root root  336 Dec 29 23:19 /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/BootShim-planB-100m.bin
+-rwxrwxrwx 1 root root 8.0M Dec 29 23:19 /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/SILICIUM_UEFI.fd
+-rwxrwxrwx 1 root root 1.8K Dec 29 23:19 /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/tb375fc-board.dtb
+-rwxrwxrwx 1 root root 604K Dec 29 23:19 /mnt/m/jinxuemeng-fndrive/codex/pad2macos/artifacts/uefi-boot.img
+=== UEFI BUILD COMPLETE ===

@@ -1,5 +1,12 @@
 # CHANGELOG.md — 项目变更日志
 
+## [0.1.2] - 2026-12-29（WSL2 激活与 TB375FC Mu-Silicium UEFI 全量编译成功）
+
+### Added & Verified
+- **WSL2 Ubuntu 24.04 编译环境就绪**：Intel VT-x 开启后完成 Clang 18.1.3 / LLD 18.1.3 / DTC 1.7.0 / NASM / IASL / mtools 安装，新增 [build_uefi_tb375fc.sh](scripts/linux/build_uefi_tb375fc.sh) 与 [build_mtkloader_tb375fc.sh](scripts/linux/build_mtkloader_tb375fc.sh)。
+- **端到端 UEFI 固件编译通过**：在 `/root/lenovo-appleos-work/uefi-build` 成功编出 `SILICIUM_UEFI.fd`（8.0 MiB）、`uefi-boot.img`（604 KiB）、`BootShim-planB-100m.bin`（336 B）与 `tb375fc-board.dtb`（1.8 KiB），全部导出至 `artifacts/` 并记录 SHA-256。
+- **12 GB 内存映射分析**：审阅 `uefi-tb375fc` `MemoryMapLib.c`（8 GB 止于 `0x23FFFFFFF` + 68 MiB `Secure Top`），明确连机后扩展至 12 GB（`0x33FFFFFFF`）的修改点。
+
 ## [0.1.1] - 2026-12-29（路线聚焦：放弃 iPadOS，全面切换至纯 macOS 27.3 `feat/mali-panvk-m2v2`）
 
 ### Changed
