@@ -1,8 +1,19 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-29
-- **当前阶段**：**Phase 0（源码与环境准备）已完成，Phase 1（局部编译复现）完成 13 项真实产物，等待两项人工前置条件解锁全量构建与实机核验**。
+- **最后更新**：2026-12-29（已切换为 **纯 macOS 27.3 `feat/mali-panvk-m2v2` 路线**，彻底放弃 iPadOS）
+- **当前阶段**：**Phase 0（源码与环境准备）已完成，核心工作分支已切换至 `forks/UniXNU-tb375fc` 的 `dev/macos-mali-panvk`（基于 `origin/feat/mali-panvk-m2v2 @ 200084e`），等待两项人工前置条件解锁全量 macOS 构建与 12 GB 实机核验**。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
+
+---
+
+## 零、重大路线更正（2026-12-29 用户决策 + 源码复核）
+
+- **用户决策**：**彻底放弃 iPadOS，唯一目标为原生 `macOS 27.3 (26C5035r)` 完整桌面**。
+- **源码核实（`forks/UniXNU-tb375fc` `origin/feat/mali-panvk-m2v2 @ 200084e`，Boot 161/162 实机验证）**：
+  1. **原生硬件 GPU 加速已闭环**：进程内 `arm64e` `NativeAdrenoMetal.bundle` + `metal2vulkan (87a869f)` + Mesa `PanVK v11` + 硬件 AFBC（6,453+ commits，223,456 render passes，0 MMU faults）+ GPU `1400 MHz` + LPDDR5X `8528 Mbps` + 8-bit `BGRA8` FB，桌面动画实测 **77–88 FPS**。
+  2. **原生板载 Wi-Fi 6 已实机验证**：Clean-room 内核驱动 `drivers/wireless/Tb375fcConnSys.cpp`（`soc7_0` + `MT6637` → `en0`）+ `userspace/wireless/tb375fc-connsys-ctl.c`，已验证 5 GHz WPA2-PSK 联网、0 RX/TX 丢包、HTTPS 200 OK。
+  3. **持久化存储、电池与触控均已就绪**：UFS 4.0 LUN2 APFS Data 持久化、`AppleSmartBattery` + MT6375 2500mA 充电 + `disp_pwm0` 背光 + NT36532 EINT9 触控 + Stage Manager。
+  4. **12 GB RAM 单独核验项**：`feat/mali-panvk-m2v2` 实机基线为 8 GB RAM（`patches/xnu-start-s-ram8g.patch` 将 `bootstrap_pagetables` 钳位在 `0x1C000000` / 448 MiB）；用户平板预计为 **12 GB 版本**，连机后需单独核验物理内存布局、`HeadSize` 边界与 UEFI `MemoryMap.h`。
 
 ---
 

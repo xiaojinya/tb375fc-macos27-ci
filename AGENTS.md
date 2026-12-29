@@ -6,9 +6,9 @@
 
 ## 一、项目目标与核心技术路线
 
-- **最终目标**：在联想安卓平板（候选参考机型：**Lenovo Xiaoxin Pad Pro 12.7 2025 / `TB375FC`**，MediaTek Dimensity 8300 `MT6897`/`MT8792`，ARM Mali-G615）上脱离 Android 环境，**裸机原生启动并运行 Apple 操作系统（优先目标 `macOS 27.3 26C5035r`，前期验证路线 `iPadOS 27.0.1 24A446`）**。
-- **非目标方案（严禁偏离）**：远程桌面、云电脑、Android 仿桌面/主题、纯 QEMU 整机模拟（允许在研发调试中将 QEMU/模拟器作为辅助手段）。
-- **核心技术栈**：`MediaTek LK → BootShim → Mu-Silicium UEFI (tb375fcPkg/MT6897Pkg) → UniXNU.efi / XnuLz.efi → DarwinBoot.efi → Patched Apple XNU (xnu-12377, arm64e, EL1) → IOKit 裸机驱动 + NativeMaliMetalV2 (AIR → NIR → Valhall v11 → CSF v11)`。
+- **最终目标（用户已明确锁定）**：在联想安卓平板（候选参考机型：**Lenovo Xiaoxin Pad Pro 12.7 2025 / `TB375FC`**，MediaTek Dimensity 8300 `MT6897`/`MT8792`，ARM Mali-G615，疑似 **12 GB RAM** 版本待实机核验）上脱离 Android 环境，**直接裸机原生启动并运行 `macOS 27.3 (26C5035r)` 完整桌面**。**严禁再以 iPadOS 作为移植目标或前置路线**。
+- **非目标方案（严禁偏离）**：iPadOS、远程桌面、云电脑、Android 仿桌面/主题、纯 QEMU 整机模拟（允许在研发调试中将 QEMU/模拟器作为辅助手段）。
+- **核心技术栈**：`MediaTek LK → BootShim → Mu-Silicium UEFI (tb375fcPkg/MT6897Pkg) → UniXNU.efi / XnuLz.efi → DarwinBoot.efi → Patched Apple XNU (xnu-12377, arm64e, EL1) → IOKit 裸机驱动 + 进程内 arm64e NativeAdrenoMetal.bundle (metal2vulkan 87a869f → Mesa PanVK v11 → Mali-G615 CSF v11 + AFBC) + 原生 MT6897 ConnSys Wi-Fi 6 (soc7_0 + MT6637 → en0)`。
 
 ---
 
@@ -38,7 +38,7 @@ m:\jinxuemeng-fndrive\codex\pad2macos\
 ├── upstream/
 │   └── UniXNU/          # https://github.com/UniXNU/UniXNU (main @ 8d507ace, 含23子模块)
 ├── forks/
-│   ├── UniXNU-tb375fc/                        # liimagination (feat/ipados27-nativemali-120hz @ f9488f91)
+│   ├── UniXNU-tb375fc/                        # liimagination (**主路线**: feat/mali-panvk-m2v2 @ 200084e8, 本地 dev/macos-mali-panvk)
 │   ├── xiaoxin-pad-pro-12.7-2025-ipados27/    # yuannengliang BOE 面板版 (main @ 722aff58)
 │   ├── sdljwk-tb375fc-unixnu-ci/              # 完整 uefi-tb375fc + 5套 CI (main @ 35d97dcb)
 │   ├── liimagination-tb375fc-ipados27-progress/ # uefi-tb375fc 源码 + 11组 JSON 证据 (9ec6f2bf)

@@ -1,5 +1,12 @@
 # CHANGELOG.md — 项目变更日志
 
+## [0.1.1] - 2026-12-29（路线聚焦：放弃 iPadOS，全面切换至纯 macOS 27.3 `feat/mali-panvk-m2v2`）
+
+### Changed
+- **目标系统锁定**：根据用户明确指示，彻底放弃 iPadOS 验证路线，专注裸机原生 **`macOS 27.3 (26C5035r)`** 完整桌面。
+- **核心开发分支切换**：将 `forks/UniXNU-tb375fc` 工作分支切换至 `dev/macos-mali-panvk`（基于 `origin/feat/mali-panvk-m2v2 @ 200084e`），源码核实该分支（Boot 161/162）已在 8 GB TB375FC 上实机验证 **Mali-G615 PanVK v11 + AFBC 硬件加速（77–88 FPS）**、**原生 MT6897 ConnSys Wi-Fi 6（`soc7_0` + `MT6637` → `en0`）**、**128 GiB UFS LUN2 APFS 持久化**与 **`AppleSmartBattery`**。
+- **12 GB RAM 专项核验**：记录 `patches/xnu-start-s-ram8g.patch` 的 `0x1C000000`（448 MiB）引导页表钳位限制，纳入连机实测后的重点适配项。
+
 ## [0.1.0] - 2026-12-29（第一阶段：准备、调研、工具链搭建与多目标编译复现）
 
 ### Added
