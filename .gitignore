@@ -1,0 +1,59 @@
+# ==============================================================================
+# Lenovo Pad Apple OS Porting Project (.gitignore)
+# Keep third-party source trees, firmware images, build outputs, and binaries
+# isolated from the main project documentation & script repository.
+# ==============================================================================
+
+# Third-party upstream & fork repositories (managed independently via Git)
+upstream/*
+!upstream/.gitkeep
+forks/*
+!forks/.gitkeep
+
+# Local toolchains, virtual environments, and downloaded SDKs/binaries
+tools/*
+!tools/.gitkeep
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Firmware, ROMs, IPSW, DMG, APFS, raw partitions, device secrets
+firmware/original/*
+!firmware/original/.gitkeep
+firmware/extracted/*
+!firmware/extracted/.gitkeep
+*.ipsw
+*.dmg
+*.img
+*.bin
+*.fd
+*.elf
+*.macho
+*.kc
+*.kext
+sn.img
+
+# Build trees and compiled artifacts
+build/*
+!build/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.dtb
+
+# Backups and temporary runtime outputs
+backups/*
+!backups/.gitkeep
+*.tmp
+*.bak
+*.swp
+
+# Device private logs (keep structured/sanitized build logs only when explicitly added)
+logs/hardware_raw.log
+logs/*.raw.log

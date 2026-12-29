@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe c++ -target x86_64-windows-gnu -std=c++20 -O2 -Im:\jinxuemeng-fndrive\codex\pad2macos\upstream\UniXNU\drivers\ArmDTPlatform m:\jinxuemeng-fndrive\codex\pad2macos\upstream\UniXNU\drivers\ArmDTPlatform\Test\power-tree-host.cpp -o m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\power-tree-host.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

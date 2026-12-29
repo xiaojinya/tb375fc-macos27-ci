@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe cc -target aarch64-linux-musl -O2 -Im:\jinxuemeng-fndrive\codex\pad2macos\tools\dtc-src\libfdt -c m:\jinxuemeng-fndrive\codex\pad2macos\tools\dtc-src\libfdt\fdt_sw.c -o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_sw.o
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

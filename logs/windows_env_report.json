@@ -1,0 +1,213 @@
+{
+    "TimestampUtc":  "2026-12-29T14:42:17Z",
+    "Host":  {
+                 "OSCaption":  "Microsoft Windows 11 专业版",
+                 "OSVersion":  "10.0.26300",
+                 "OSBuild":  "26300",
+                 "OSArchitecture":  "64-bit",
+                 "Motherboard":  "ASUSTeK COMPUTER INC. ROG STRIX Z370-F GAMING",
+                 "BIOSVersion":  "American Megatrends Inc. 3004",
+                 "CPUName":  "Intel(R) Core(TM) i5-8600K CPU @ 3.60GHz",
+                 "CPUCores":  6,
+                 "CPULogicalProcessors":  6,
+                 "SLATSupported":  true,
+                 "FirmwareVirtEnabled":  false,
+                 "HypervisorPresent":  false,
+                 "TotalRAM_GB":  15.94,
+                 "FreeRAM_GB":  1.43,
+                 "PowerShellVersion":  "5.1.26100.10248"
+             },
+    "Disks":  [
+                  {
+                      "Drive":  "C:",
+                      "Label":  "C",
+                      "FileSystem":  "NTFS",
+                      "TotalGB":  475.35,
+                      "FreeGB":  152.41
+                  },
+                  {
+                      "Drive":  "M:",
+                      "Label":  "xuemeng",
+                      "FileSystem":  "NTFS",
+                      "TotalGB":  1862.99,
+                      "FreeGB":  1109.19
+                  }
+              ],
+    "WSL":  {
+                "Operational":  false,
+                "DistrosRaw":  "NAME            STATE           VERSION\r\n* Ubuntu-24.04    Stopped         2",
+                "ProbeOutput":  "wsl.exe : wsl: 无法检测嵌套虚拟化支持，错误： ERROR_INVALID_HANDLE\r\nAt M:\\jinxuemeng-fndrive\\codex\\pad2macos\\scripts\\windows\\check_environment.ps1:42 char:18\r\n+ $wslProbeOut = ((wsl.exe -- echo \"WSL2_READY\" 2\u003e\u00261 | Out-String) -rep ...\r\n+                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (wsl: 无法检测嵌套虚拟化支..._INVALID_HANDLE:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\nWSL2 无法启动，因为此计算机上未启用虚拟化。\r\n请确保计算机固件设置中“虚拟机平台”可选组件已启用，且虚拟化已开启。\r\n\r\n通过运行以下命令启用“虚拟机平台”: wsl.exe --install --no-distribution\r\n\r\n有关信息，请访问 https://aka.ms/enablevirtualization\r\n错误代码： Wsl/Service/CreateInstance/CreateVm/HCS/HCS_E_HYPERV_NOT_INSTALLED\r\n如果此错误是意外错误，请考虑搜索现有问题或在 https://github.com/microsoft/WSL/issues 提交新问题。"
+            },
+    "GlobalTools":  [
+                        {
+                            "Tool":  "git",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Program Files\\Git\\cmd\\git.exe",
+                            "Version":  "git version 2.53.0.windows.2"
+                        },
+                        {
+                            "Tool":  "git-lfs",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Program Files\\Git\\cmd\\git-lfs.exe",
+                            "Version":  "git-lfs/3.7.1 (GitHub; windows amd64; go 1.25.1; git b84b3384)"
+                        },
+                        {
+                            "Tool":  "python",
+                            "Status":  "FOUND",
+                            "Path":  "M:\\APP\\Anaconda3\\python.exe",
+                            "Version":  "Python 3.9.7"
+                        },
+                        {
+                            "Tool":  "py",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Users\\xiaoj\\AppData\\Local\\Programs\\Python\\Launcher\\py.exe",
+                            "Version":  "Python 3.12.3"
+                        },
+                        {
+                            "Tool":  "cmake",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "ninja",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Users\\xiaoj\\AppData\\Local\\Programs\\Python\\Python39\\Scripts\\ninja.exe",
+                            "Version":  "1.13.0.git.kitware.jobserver-pipe-1"
+                        },
+                        {
+                            "Tool":  "clang",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "clang++",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "llc",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "gcc",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "rustc",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "cargo",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "make",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "docker",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "adb",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Users\\xiaoj\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe",
+                            "Version":  "Android Debug Bridge version 1.0.41"
+                        },
+                        {
+                            "Tool":  "fastboot",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Users\\xiaoj\\AppData\\Local\\Android\\Sdk\\platform-tools\\fastboot.exe",
+                            "Version":  "fastboot version 30.0.5-6877874"
+                        },
+                        {
+                            "Tool":  "ssh",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Windows\\System32\\OpenSSH\\ssh.exe",
+                            "Version":  "OpenSSH_for_Windows_9.5p2, LibreSSL 3.8.2"
+                        },
+                        {
+                            "Tool":  "winget",
+                            "Status":  "FOUND",
+                            "Path":  "C:\\Users\\xiaoj\\AppData\\Local\\Microsoft\\WindowsApps\\winget.exe",
+                            "Version":  "v1.30.320"
+                        },
+                        {
+                            "Tool":  "scoop",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "choco",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        },
+                        {
+                            "Tool":  "dtc",
+                            "Status":  "MISSING",
+                            "Path":  "",
+                            "Version":  ""
+                        }
+                    ],
+    "ProjectTools":  [
+                         {
+                             "Tool":  "venv-python",
+                             "Status":  "READY",
+                             "Path":  "M:\\jinxuemeng-fndrive\\codex\\pad2macos\\.venv\\Scripts\\python.exe",
+                             "Version":  "Python 3.12.3"
+                         },
+                         {
+                             "Tool":  "zig-cc",
+                             "Status":  "READY",
+                             "Path":  "M:\\jinxuemeng-fndrive\\codex\\pad2macos\\tools\\zig\\zig.exe",
+                             "Version":  "clang version 19.1.7 (https://github.com/ziglang/zig-bootstrap 1c3c59435891bc9caf8cd1d3783773369d191c5f)"
+                         },
+                         {
+                             "Tool":  "zig",
+                             "Status":  "READY",
+                             "Path":  "M:\\jinxuemeng-fndrive\\codex\\pad2macos\\tools\\zig\\zig.exe",
+                             "Version":  "0.14.0"
+                         },
+                         {
+                             "Tool":  "cmake-local",
+                             "Status":  "READY",
+                             "Path":  "M:\\jinxuemeng-fndrive\\codex\\pad2macos\\tools\\cmake\\bin\\cmake.exe",
+                             "Version":  "cmake version 3.31.6"
+                         },
+                         {
+                             "Tool":  "dtc-local",
+                             "Status":  "READY",
+                             "Path":  "M:\\jinxuemeng-fndrive\\codex\\pad2macos\\tools\\dtc\\bin\\dtc.exe",
+                             "Version":  "Version: DTC 1.8.1"
+                         },
+                         {
+                             "Tool":  "rustc-local",
+                             "Status":  "READY",
+                             "Path":  "M:\\jinxuemeng-fndrive\\codex\\pad2macos\\tools\\rust\\cargo\\bin\\rustc.exe",
+                             "Version":  "rustc 1.101.0 (4fe83d837 2026-12-22)"
+                         },
+                         {
+                             "Tool":  "cargo-local",
+                             "Status":  "READY",
+                             "Path":  "M:\\jinxuemeng-fndrive\\codex\\pad2macos\\tools\\rust\\cargo\\bin\\cargo.exe",
+                             "Version":  "cargo 1.101.0 (6b5fa4792 2026-12-16)"
+                         }
+                     ]
+}

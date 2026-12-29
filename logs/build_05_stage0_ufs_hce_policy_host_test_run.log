@@ -1,0 +1,10 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\ufs_hce_policy_host_test.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+Recorded TB375FC entry accepted only by the explicit bypass mode; normalized IP and changed XOUFS bits refused
+
+================================================================================
+STDERR:
+

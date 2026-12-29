@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe cc -target x86_64-windows-gnu -std=c11 -O2 -Im:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0 m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\ufs_hce_policy_host_test.c -o m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\ufs_hce_policy_host_test.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

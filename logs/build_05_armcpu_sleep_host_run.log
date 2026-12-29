@@ -1,0 +1,10 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\armcpu_sleep_host.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+checks 1053
+
+================================================================================
+STDERR:
+

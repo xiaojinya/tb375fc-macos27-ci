@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe cc -target x86_64-windows-gnu -std=c11 -O2 -Im:\jinxuemeng-fndrive\codex\pad2macos\upstream\UniXNU\drivers\ArmCpu m:\jinxuemeng-fndrive\codex\pad2macos\upstream\UniXNU\drivers\ArmCpu\tests\armcpu_sleep_host.c -o m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\armcpu_sleep_host.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

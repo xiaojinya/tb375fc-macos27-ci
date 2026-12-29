@@ -1,0 +1,112 @@
+[
+  {
+    "target": "libfdt-aarch64.a (DTC v1.7.2)",
+    "status": "SUCCESS",
+    "details": "298568 B"
+  },
+  {
+    "target": "tb375fc-tianma-macos27.dtb",
+    "status": "SUCCESS",
+    "details": "2074 B"
+  },
+  {
+    "target": "tb375fc-boe-ipados27.dtb",
+    "status": "SUCCESS",
+    "details": "1815 B"
+  },
+  {
+    "target": "tb375fc-boe-8g-ipados27.dtb",
+    "status": "SUCCESS",
+    "details": "2074 B"
+  },
+  {
+    "target": "tb375fc-uefi-silicium.dtb",
+    "status": "SUCCESS",
+    "details": "2114 B"
+  },
+  {
+    "target": "tb375fc-tianma-macos27.adt",
+    "status": "SUCCESS",
+    "details": "12524 B"
+  },
+  {
+    "target": "tb375fc-boe-ipados27.adt",
+    "status": "SUCCESS",
+    "details": "12496 B"
+  },
+  {
+    "target": "tb375fc-BootShim.bin",
+    "status": "SUCCESS",
+    "details": "336 B, ARM64 magic OK, load=0x40000000, img_size=0x400150"
+  },
+  {
+    "target": "libnative_metal_mali_ffi-ios27-arm64.a",
+    "status": "SUCCESS",
+    "details": "20129872 B (all workspace cargo tests PASSED)"
+  },
+  {
+    "target": "libnative_metal_mali_ffi-macos27-arm64.a",
+    "status": "SUCCESS",
+    "details": "20443672 B (all workspace cargo tests PASSED)"
+  },
+  {
+    "target": "schema_layout_test.exe (NativeMali ABI)",
+    "status": "SUCCESS",
+    "details": "Compiled with -Werror & passed all binary contract assertions"
+  },
+  {
+    "target": "ArmDTPlatform power-tree-host",
+    "status": "SUCCESS",
+    "details": "Compiled & passed host verification"
+  },
+  {
+    "target": "ArmCpu armcpu_psci_idle_host",
+    "status": "SUCCESS",
+    "details": "Compiled & passed host verification"
+  },
+  {
+    "target": "ArmCpu armcpu_sleep_host",
+    "status": "SUCCESS",
+    "details": "Compiled & passed host verification"
+  },
+  {
+    "target": "stage0 ufs_hce_policy_host_test",
+    "status": "SUCCESS",
+    "details": "exit=0"
+  },
+  {
+    "target": "Mt6897Spi.macho.o",
+    "status": "BLOCKED_XNU_HEADERS",
+    "details": "Requires XNU kernel headers (IOLib.h / pexpert.h); see build_06 log"
+  },
+  {
+    "target": "Nvt36532Protocol.macho.o",
+    "status": "BLOCKED_XNU_HEADERS",
+    "details": "Requires XNU kernel headers (IOLib.h / pexpert.h); see build_06 log"
+  },
+  {
+    "target": "Tb375fcUfsTransport.macho.o",
+    "status": "BLOCKED_XNU_HEADERS",
+    "details": "Requires XNU kernel headers (IOLib.h / pexpert.h); see build_06 log"
+  },
+  {
+    "target": "unixnu defconfig tb375fc_defconfig",
+    "status": "SUCCESS",
+    "details": "exit=0"
+  },
+  {
+    "target": "unixnu status --json",
+    "status": "SUCCESS",
+    "details": "exit=0"
+  },
+  {
+    "target": "unixnu build package (EDK2 UniXNU.efi)",
+    "status": "BLOCKED_ON_WINDOWS_HOST",
+    "details": "exit=1 (see build_07_unixnu_build_package.log)"
+  },
+  {
+    "target": "unixnu build kernel (Full XNU)",
+    "status": "BLOCKED_ON_WINDOWS_HOST",
+    "details": "exit=1 (see build_07_unixnu_build_kernel.log)"
+  }
+]

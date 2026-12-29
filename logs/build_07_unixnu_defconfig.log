@@ -1,0 +1,11 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\.venv\Scripts\python.exe m:\jinxuemeng-fndrive\codex\pad2macos\upstream\UniXNU\unixnu defconfig tb375fc_defconfig -D m:\jinxuemeng-fndrive\codex\pad2macos\forks\xiaoxin-pad-pro-12.7-2025-ipados27 --out m:\jinxuemeng-fndrive\codex\pad2macos\build\unixnu-out
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos\upstream\UniXNU
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+== configuration tb375fc_defconfig -> M:\jinxuemeng-fndrive\codex\pad2macos\build\unixnu-out\tb375fc\ipados-27.0.1-24A446\tb375fc\.config
+
+================================================================================
+STDERR:
+unixnu: developed and tested on macOS and Linux only; the kernel step needs Xcode or the Linux toolchain, and --skip-setup needs hdiutil
+

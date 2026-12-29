@@ -1,0 +1,10 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\armcpu_psci_idle_host.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+armcpu_psci_idle_host: 318 checks PASS
+
+================================================================================
+STDERR:
+

@@ -1,0 +1,10 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\power-tree-host.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+PASS power tree: 16 checks
+
+================================================================================
+STDERR:
+

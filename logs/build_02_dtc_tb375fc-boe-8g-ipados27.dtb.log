@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\dtc\bin\dtc.exe -I dts -O dtb -i m:\jinxuemeng-fndrive\codex\pad2macos\forks\xiaoxin-pad-pro-12.7-2025-ipados27\soc\mt6897\dts -o m:\jinxuemeng-fndrive\codex\pad2macos\artifacts\tb375fc-boe-8g-ipados27.dtb m:\jinxuemeng-fndrive\codex\pad2macos\forks\xiaoxin-pad-pro-12.7-2025-ipados27\dts\tb375fc-8g.dts
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

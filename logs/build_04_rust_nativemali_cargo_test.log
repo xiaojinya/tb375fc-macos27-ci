@@ -1,0 +1,149 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\rust\cargo\bin\cargo.exe test --manifest-path m:\jinxuemeng-fndrive\codex\pad2macos\forks\UniXNU-tb375fc\drivers\ipados27-nativemali\Cargo.toml --target-dir m:\jinxuemeng-fndrive\codex\pad2macos\build\rust-nativemali --workspace
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+running 3 tests
+test tests::mali_backend_csf_slab_wraparound_and_fault_detection ... ok
+test tests::mali_backend_host_import_sets_explicit_cache_maint ... ok
+test tests::mali_backend_1000x_alloc_submit_free_zero_leak ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 36 tests
+test batch_builder::deferred_store_action_tests::nm03_layered_fb_fetch_rejected_and_msaa_demoted ... ok
+test batch_builder::plan_arena_tests::planned_op_is_a_small_copy_record ... ok
+test batch_builder::deferred_store_action_tests::deferred_depth_and_stencil_store_actions_update_independently ... ok
+test tests::a740_has_no_8bpp_single_plane_ubwc ... ok
+test batch_builder::deferred_store_action_tests::deferred_color_store_action_enables_msaa_resolve_and_leases_target ... ok
+test batch_builder::plan_arena_tests::rolled_back_transaction_drops_its_arena_payloads ... ok
+test render_pass::tests::guardband_matches_mesa_fd_calc_guardband ... ok
+test batch_builder::deferred_store_action_tests::deferred_color_store_action_can_clear_resolve_and_rejects_invalid_args ... ok
+test batch_builder::plan_arena_tests::pooled_plan_records_without_allocating_and_freezes_like_a_fresh_plan ... ok
+test tests::msaa_resolve_into_unpadded_linear_target_stays_in_gmem ... ok
+test tests::non_uniform_dispatch_compute_encodes_last_local_size ... ok
+test tests::msaa_clear_in_sysmem_refusal_names_its_reason ... ok
+test tests::audit_v6_pass_c1_regressions ... ok
+test tests::phase3_layer6_and_layer7_indirect_mipgen_events_mrt4 ... ok
+test tests::phase3_layer4_and_layer5_msaa4x_resolve_vp16_present_edr ... ok
+test tests::packed16_pixel_formats_are_2bpp_linear_or_tiled_without_ubwc ... ok
+test tests::phase3_layer3_ubwc4_layout_gmem_and_transitions ... ok
+test tests::bc1_to_bc7_block_layouts_and_blit_validation ... ok
+test tests::phase3_layer2_gmem_selection_feedback_and_unpadded_fallback ... ok
+test tests::phase5_arena_bindless_offset_and_vbo_clamp ... ok
+test tests::phase3_sysmem_3d_render_pass_plan_relocs_and_validation ... ok
+test tests::regression_164_multi_queue_out_of_order_retirement_and_duplicate_token ... ok
+test tests::phase3_layer8a_desktop_formats_depth_bias_buf_tex_telemetry_and_237_fixes ... ok
+test tests::rule1_3_5_heap_aliasing_inserts_barrier_and_retains_parent_heap ... ok
+test tests::regression_164_view_texture_heap_ancestor_chain_and_dispatch_relocs ... ok
+test tests::regression_203_bindless_refs_leases_hazards_cache_and_cs_imm_words ... ok
+test tests::rule2_bindless_descriptor_not_reused_before_fence_completion ... ok
+test tests::rule4_8_device_reset_bumps_generation_and_zeroes_inflight ... ok
+test tests::rule5_7_cache_ownership_obeys_visibility_contract_without_guessing ... ok
+test tests::phase5a_legal_gmem_pass_fusion_and_strict_hazard_negatives ... ok
+test tests::rule6_9_gmem_ubwc_backend_gate_scanout_and_pipeline_key ... ok
+test tests::unpadded_1x_linear_render_target_stays_in_gmem_without_load ... ok
+test tests::stage_b_run8_stencil8_and_persistent_d32s8_plan_and_gmem_fusion ... ok
+test tests::single_draw_load_store_pass_renders_in_sysmem ... ok
+test tests::phase5_o1_hazard_tracker_oracle_equivalence_and_10k_stress ... ok
+test tests::rule1_4_8_deferred_destruction_and_1000x_zero_leak_loop ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+
+running 1 test
+test mali_ffi_tests::mali_ffi_device_render_pass_with_linear_d32s8_and_load_roundtrip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 4 tests
+test command_batch::tests::rejects_stale_resource_generation ... ok
+test command_batch::tests::roundtrip_and_corruption_detection ... ok
+test rpc::tests::rpc_frame_roundtrip_and_errors ... ok
+test tests::crc32_matches_standard_vector ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+================================================================================
+STDERR:
+warning: method `len` is never used
+   --> rust\metal-plan\src\sync.rs:280:8
+    |
+259 | impl SortedRangeVec {
+    | ------------------- method in this implementation
+...
+280 |     fn len(&self) -> usize {
+    |        ^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: methods `debug_heap_state_count`, `debug_heap_pool_len`, and `debug_total_written_ranges` are never used
+    --> rust\metal-plan\src\sync.rs:1319:19
+     |
+1318 | impl HazardTracker {
+     | ------------------ methods in this implementation
+1319 |     pub(crate) fn debug_heap_state_count(&self) -> usize {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+1322 |     pub(crate) fn debug_heap_pool_len(&self) -> usize {
+     |                   ^^^^^^^^^^^^^^^^^^^
+...
+1325 |     pub(crate) fn debug_total_written_ranges(&self) -> usize {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `metal-plan` (lib test) generated 2 warnings
+warning: unused variable: `as_gen`
+    --> rust\native-metal-mali-ffi\src\lib.rs:6704:14
+     |
+6704 |         let (as_gen, prepared) = {
+     |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_as_gen`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `mali_ctx` is never read
+   --> rust\native-metal-mali-ffi\src\lib.rs:417:5
+    |
+414 | struct DeviceInner {
+    |        ----------- field in this struct
+...
+417 |     mali_ctx: *mut NmMaliV11Context,
+    |     ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `native-metal-mali-ffi` (lib) generated 2 warnings (run `cargo fix --lib -p native-metal-mali-ffi` to apply 1 suggestion)
+warning: `native-metal-mali-ffi` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src\lib.rs (build\rust-nativemali\debug\build\backend-xnu-mali/0b426bb6948801b6\out\backend_xnu_mali-0b426bb6948801b6.exe)
+     Running unittests src\lib.rs (build\rust-nativemali\debug\build\metal-plan/b67644747f112a71\out\metal_plan-b67644747f112a71.exe)
+     Running unittests src\lib.rs (build\rust-nativemali\debug\build\native-metal-mali-ffi/2d5962c58f6410f8\out\native_metal_mali_ffi-2d5962c58f6410f8.exe)
+     Running unittests src\lib.rs (build\rust-nativemali\debug\build\native-metal-schema/45bbadae1f02b83f\out\native_metal_schema-45bbadae1f02b83f.exe)
+   Doc-tests backend_xnu_mali
+   Doc-tests metal_plan
+   Doc-tests native_metal_mali_ffi
+   Doc-tests native_metal_schema
+

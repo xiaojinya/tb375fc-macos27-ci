@@ -1,0 +1,10 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\schema_layout_test.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+PASS: C++ schema_layout_test (Contracts 1-5 + ABI v1.1 3D, ASan/UBSan clean)
+
+================================================================================
+STDERR:
+

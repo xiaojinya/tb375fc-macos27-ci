@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe ar rcs m:\jinxuemeng-fndrive\codex\pad2macos\artifacts\libfdt-aarch64.a m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_addresses.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_check.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_empty_tree.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_overlay.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_ro.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_rw.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_strerror.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_sw.o m:\jinxuemeng-fndrive\codex\pad2macos\build\libfdt-aarch64\fdt_wip.o
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

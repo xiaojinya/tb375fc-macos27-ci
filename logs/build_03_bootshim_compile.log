@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe cc -target aarch64-linux-gnu -c -DFD_BASE=0x40000000 -DFD_SIZE=0x00400000 -DREQUIRES_KERNEL_HEADER=1 m:\jinxuemeng-fndrive\codex\pad2macos\forks\sdljwk-tb375fc-unixnu-ci\uefi-tb375fc\BootShim\BootShim.S -o m:\jinxuemeng-fndrive\codex\pad2macos\build\tb375fc-BootShim.o
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

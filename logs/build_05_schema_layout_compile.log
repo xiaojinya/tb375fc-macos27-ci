@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe c++ -target x86_64-windows-gnu -std=c++20 -O2 -UNDEBUG -Wall -Wextra -Werror -Im:\jinxuemeng-fndrive\codex\pad2macos\forks\UniXNU-tb375fc\drivers\ipados27-nativemali\schema\include m:\jinxuemeng-fndrive\codex\pad2macos\forks\UniXNU-tb375fc\drivers\ipados27-nativemali\schema\tests\schema_layout_test.cpp -o m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\schema_layout_test.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

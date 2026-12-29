@@ -1,0 +1,9 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe objcopy -O binary m:\jinxuemeng-fndrive\codex\pad2macos\build\tb375fc-BootShim.o m:\jinxuemeng-fndrive\codex\pad2macos\artifacts\tb375fc-BootShim.bin
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 0
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+

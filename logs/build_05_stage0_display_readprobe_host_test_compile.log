@@ -1,0 +1,28 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe cc -target x86_64-windows-gnu -std=c11 -O2 -Im:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0 m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\display_readprobe_host_test.c m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\display_readprobe.c -o m:\jinxuemeng-fndrive\codex\pad2macos\build\host-tests\display_readprobe_host_test.exe
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 1
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+lld-link: error: undefined symbol: display_snapshot_set_fdt
+>>> referenced by m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\display_readprobe_host_test.c:92
+>>>               C:\Users\xiaoj\AppData\Local\zig\o\58e5a0ab97f3315855f9a11f398d8933\display_readprobe_host_test.obj:(main)
+
+lld-link: error: undefined symbol: display_profile_valid
+>>> referenced by m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\display_readprobe.c:41
+>>>               C:\Users\xiaoj\AppData\Local\zig\o\e104fa2d8771944911619023e484e4ba\display_readprobe.obj:(display_readprobe_profile_valid)
+
+lld-link: error: undefined symbol: display_mmio_allowed
+>>> referenced by m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\display_readprobe.c:152
+>>>               C:\Users\xiaoj\AppData\Local\zig\o\e104fa2d8771944911619023e484e4ba\display_readprobe.obj:(display_readprobe_mmio_allowed)
+
+lld-link: error: undefined symbol: display_clock_on
+>>> referenced by m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\display_readprobe.c:161
+>>>               C:\Users\xiaoj\AppData\Local\zig\o\e104fa2d8771944911619023e484e4ba\display_readprobe.obj:(display_readprobe_larb_clock_on)
+
+lld-link: error: undefined symbol: display_snapshot_log
+>>> referenced by m:\jinxuemeng-fndrive\codex\pad2macos\forks\billyham07-hakios-tb375fc\stage0\display_readprobe.c:209
+>>>               C:\Users\xiaoj\AppData\Local\zig\o\e104fa2d8771944911619023e484e4ba\display_readprobe.obj:(display_readprobe_log)
+

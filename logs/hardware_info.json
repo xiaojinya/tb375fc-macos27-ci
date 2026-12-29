@@ -1,0 +1,15 @@
+{
+    "TimestampUtc":  "2026-12-29T09:50:59Z",
+    "AdbFound":  true,
+    "AdbPath":  "C:\\Users\\xiaoj\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe",
+    "ConnectionStatus":  "NO_DEVICE_CONNECTED",
+    "PrivacyMode":  true,
+    "Note":  "Connect the Lenovo tablet with USB Debugging enabled and re-run scripts/windows/device_info.ps1.",
+    "RequiredChecks":  [
+                           "ro.product.model (Confirm whether TB375FC / TB373FU or another model)",
+                           "ro.board.platform / ro.hardware (Confirm MT6897 / MT8792 vs Snapdragon)",
+                           "Panel LCM variant (Tianma NT36532 vs BOE NT36532 vs Tianma Paper)",
+                           "RAM \u0026 UFS capacity (128GB UFS 3.1 vs 256GB UFS 4.0 LBA geometry!)",
+                           "Active slot (_a/_b), OEM unlock support, and stock ZUI/ZUXOS firmware build"
+                       ]
+}

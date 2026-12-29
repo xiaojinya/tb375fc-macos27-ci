@@ -1,0 +1,10 @@
+COMMAND: m:\jinxuemeng-fndrive\codex\pad2macos\tools\zig\zig.exe cc -target aarch64-macos.15 -O2 -std=c11 -ffreestanding -fno-stack-protector -fno-builtin -Im:\jinxuemeng-fndrive\codex\pad2macos\forks\UniXNU-tb375fc\drivers\ipados27-nativemali\mt6897-drivers\touch-m4\src -c m:\jinxuemeng-fndrive\codex\pad2macos\forks\UniXNU-tb375fc\drivers\ipados27-nativemali\mt6897-drivers\touch-m4\src\Mt6897Spi.c -o m:\jinxuemeng-fndrive\codex\pad2macos\artifacts\kernel-objs-arm64\Mt6897Spi.macho.o
+CWD: m:\jinxuemeng-fndrive\codex\pad2macos
+EXIT_CODE: 1
+================================================================================
+STDOUT:
+
+================================================================================
+STDERR:
+error: unable to parse target query 'aarch64-macos.15': InvalidOperatingSystemVersion
+
