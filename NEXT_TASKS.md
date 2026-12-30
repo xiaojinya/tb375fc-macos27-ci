@@ -4,12 +4,9 @@
 
 ## 一、需要用户人工配合的前置操作（按优先级排序）
 
-- [ ] **1. 连接联想平板执行只读硬件核验（零风险、不刷机、不 Root）**
-  - 在平板打开「开发者选项 → USB 调试」，用数据线连接本机并允许 USB 调试授权，然后运行：
-    ```powershell
-    powershell -ExecutionPolicy Bypass -File scripts/windows/device_info.ps1
-    ```
-  - 核心确认：**设备型号**（`TB375FC` 或其他机型）、**内存容量**（核验是否为 **12 GB RAM** 及物理 DRAM 分布，评估 `patches/xnu-start-s-ram8g.patch` 448 MiB 钳位与 UEFI `MemoryMap.h`）、**面板型号**（天马 vs 京东方 BOE）、**存储容量**（128 GB vs 256 GB）与 **当前系统版本**。
+- [x] **1. 连接联想平板执行只读硬件核验（已完成！详见 `联想小新Pad-Pro-12.7-ADB硬件报告.md`）**
+  - 已确认：**`TB375FC` (`P98300DA2`, `mt6897`/`mt8792`)**、**12 GiB RAM (`ro.boot.ddr_size=12884901888`)**、**256 GB 存储档 (`112b0000.ufshci`)**、**国行 `ZUXOS_1.5.10.103_260525_PRC` (Android 16)**、`slot=_a`、`flash.locked=1`；`/vendor/firmware/` 确认存在 `mali_csffw.bin`、6 个 `soc7_0_ram_*.bin`、`wifi.cfg` 及 `novatek_ts_fw_{boe,tm}.bin`。
+  - 剩余非 Root 不可读项：实装面板（天马 vs BOE）与 12 GiB 精确物理内存表（`/proc/iomem` + `/sys/firmware/fdt`）。
 - [x] **2. 重启主机进入 BIOS 开启 Intel VT-x（已完成！WSL2 Ubuntu 24.04 已激活并编出 `SILICIUM_UEFI.fd`）**
 - [ ] **3. 决策是否启用 GitHub Actions `macos-26` 云端编译或借用 M1 MacBook Air**
   - 先在 Windows + WSL2 上复现 UEFI、XNU 与 `feat/mali-panvk-m2v2`（macOS 27.3）可本地编译的组件；进入 `NativeAdrenoMetal.bundle`（ObjC++）、`libvulkan_panfrost.dylib`（arm64e Darwin）、`metal2vulkan` 与 APFS/IPSW 打包阶段时再按需借用 M1 MacBook Air。

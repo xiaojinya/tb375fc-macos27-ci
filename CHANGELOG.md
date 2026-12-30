@@ -1,5 +1,10 @@
 # CHANGELOG.md — 项目变更日志
 
+## [0.1.4] - 2026-12-30（实机只读硬件核验完成：确认 TB375FC 12 GiB / 256 GB 国行 ZUXOS 1.5.10.103）
+
+### Verified
+- 归档办公室 Codex 只读 ADB 采集报告 [联想小新Pad-Pro-12.7-ADB硬件报告.md](联想小新Pad-Pro-12.7-ADB硬件报告.md)，确认目标机为 **`TB375FC` (`P98300DA2`, `mt6897`/`mt8792`)**、**12 GiB RAM**、**256 GB 存储档**、国行 `ZUXOS_1.5.10.103_260525_PRC`（Android 16，BL 已锁定），`/vendor/firmware/` 包含全部所需 Mali/Wi-Fi 6/Novatek 固件。
+
 ## [0.1.3] - 2026-12-30（WSL2 `/opt/unixnu-linux` XNU 交叉编译工具链全量构建通过）
 
 ### Added & Verified

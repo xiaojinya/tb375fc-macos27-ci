@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-30（WSL2 已跑满全部非 Mac 构建环节：完成 `SILICIUM_UEFI.fd`、`/opt/unixnu-linux`、`macOS 27.3` IPSW 内核组件拉取与 100+ XNU 补丁打通，并实测锁定 `arm64e` 4 参数 `__ptrauth` 为必须切 M1/Xcode 的精确边界）
-- **当前阶段**：**Windows + WSL2 本地准备与验证已全部达到 100% 上限**。等待两项输入即可直接推进实机启动：① 办公室 Codex 采回的平板 12 GB 硬件报告；② 接入 M1 MacBook Air（使用已预置的 `scripts/macos/` 与 `scripts/windows/remote_build.ps1`）执行 `arm64e` macOS 27.3 内核与 Mali PanVK GPU 栈编译。
+- **最后更新**：2026-12-30（**目标平板已实机只读核验为 `TB375FC / P98300DA2 / 12 GiB RAM / 256 GB 存储 / ZUXOS 1.5.10.103 PRC`**！完全命中 `feat/mali-panvk-m2v2` 硬件平台；WSL2 已跑满全部非 Mac 构建环节）
+- **当前阶段**：**实机硬件核验完成 + Windows/WSL2 准备与编译验证 100% 跑满**。接下来进入两大关键前置：① 接入 **M1 MacBook Air（装 Xcode）** 编译 `arm64e` macOS 27.3 XNU 内核与 Mali PanVK GPU 栈；② 备齐国行 `ZUXOS 1.5.10.103` 原厂救砖包（SPFlashToolV6 + 签名 DA）并在解锁前确认安全解锁与 12 GiB 物理 FDT 提取方案。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
 
 ---

@@ -6,7 +6,7 @@
 
 ## 一、项目目标与核心技术路线
 
-- **最终目标（用户已明确锁定）**：在联想安卓平板（候选参考机型：**Lenovo Xiaoxin Pad Pro 12.7 2025 / `TB375FC`**，MediaTek Dimensity 8300 `MT6897`/`MT8792`，ARM Mali-G615，疑似 **12 GB RAM** 版本待实机核验）上脱离 Android 环境，**直接裸机原生启动并运行 `macOS 27.3 (26C5035r)` 完整桌面**。**严禁再以 iPadOS 作为移植目标或前置路线**。
+- **最终目标（用户已明确锁定）**：在已实机核验的联想安卓平板（**Lenovo Xiaoxin Pad Pro 12.7 2025 / `TB375FC`**, `P98300DA2`, MediaTek Dimensity 8300 `MT6897`/`MT8792`, ARM Mali-G615, **12 GiB RAM** `ro.boot.ddr_size=12884901888`, **256 GB UFS** `112b0000.ufshci`, 2944×1840 144Hz, 国行 `ZUXOS_1.5.10.103_260525_PRC` Android 16, BL 当前已锁定）上脱离 Android 环境，**直接裸机原生启动并运行 `macOS 27.3 (26C5035r)` 完整桌面**。**严禁再以 iPadOS 作为移植目标或前置路线**。
 - **非目标方案（严禁偏离）**：iPadOS、远程桌面、云电脑、Android 仿桌面/主题、纯 QEMU 整机模拟（允许在研发调试中将 QEMU/模拟器作为辅助手段）。
 - **核心技术栈**：`MediaTek LK → BootShim → Mu-Silicium UEFI (tb375fcPkg/MT6897Pkg) → UniXNU.efi / XnuLz.efi → DarwinBoot.efi → Patched Apple XNU (xnu-12377, arm64e, EL1) → IOKit 裸机驱动 + 进程内 arm64e NativeAdrenoMetal.bundle (metal2vulkan 87a869f → Mesa PanVK v11 → Mali-G615 CSF v11 + AFBC) + 原生 MT6897 ConnSys Wi-Fi 6 (soc7_0 + MT6637 → en0)`。
 
@@ -61,7 +61,7 @@ m:\jinxuemeng-fndrive\codex\pad2macos\
 - **主力开发机**：Windows 11 Pro (Build 26300, x64)，ASUS ROG STRIX Z370-F GAMING (BIOS 3004)，Intel Core i5-8600K (6C/6T)，16 GiB RAM，C: 152+ GiB / M: 1,109+ GiB 可用。
 - **关键主机阻塞**：BIOS `Virtualization Enabled In Firmware: No`（Intel VT-x 关闭），导致已安装的 WSL2 `Ubuntu-24.04` 暂不可启动（`HCS_E_HYPERV_NOT_INSTALLED`）。
 - **已就绪项目隔离工具链**：`.venv` (Python 3.12.3 + `pyserial 3.5` + `pytest 9.2.0`)、`tools/zig` (Zig 0.14.0 / Clang 19.1.7)、`tools/cmake` (CMake 3.31.6)、`tools/dtc` (DTC 1.8.1)、`tools/rust` (rustc/cargo 1.101.0 + `aarch64-apple-ios`/`aarch64-apple-darwin` 目标)。
-- **目标平板**：**尚未连接确认**（候选型号 `TB375FC`，待运行 `scripts/windows/device_info.ps1` 实测确认型号、面板天马/京东方与存储 128G/256G）。
+- **目标平板（已通过办公室 ADB 只读核验，详见 `联想小新Pad-Pro-12.7-ADB硬件报告.md`）**：**`TB375FC`**（`P98300DA2`, `mt6897`/`mt8792`, **12 GiB RAM**, **256 GB 存储档**, `ZUXOS_1.5.10.103_260525_PRC` Android 16, `slot=_a`, `flash.locked=1`）；实装面板（天马 vs BOE）及 12 GiB 精确物理内存表（`/proc/iomem` + `fdt`）因非 Root 权限受限，待后续核实。
 - **M1 MacBook Air**：尚未接入；远程脚本已预置。
 
 ---
