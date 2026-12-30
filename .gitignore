@@ -57,3 +57,8 @@ backups/*
 # Device private logs (keep structured/sanitized build logs only when explicitly added)
 logs/hardware_raw.log
 logs/*.raw.log
+
+# Private keys for encrypted CI artifacts (NEVER commit private keys; only ci/recipient.pem public cert is safe)
+*private*.pem
+*_key.pem
+*.key

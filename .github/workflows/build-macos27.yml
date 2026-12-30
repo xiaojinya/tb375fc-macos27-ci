@@ -1,0 +1,153 @@
+name: TB375FC macOS 27.3 Encrypted Build (macos-26)
+
+# Public-repo compliant Apple Silicon macOS CI for Lenovo TB375FC (MT6897, 12 GiB / 256 GB).
+# - Runs on free GitHub-hosted `macos-26` (Apple Silicon + Xcode 26.6).
+# - Zero proprietary Apple/Lenovo binaries are committed to Git.
+# - All Apple-derived build outputs are encrypted in-runner with `ci/recipient.pem`
+#   (CMS AES-256-GCM / RSA-OAEP-SHA256) before uploading as artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_prelink:
+        description: "Skip prelink (build raw native arm64e XNU kernel only for fast verification)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tb375fc-macos27-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  HOMEBREW_NO_ENV_HINTS: 1
+  UNIXNU_REV: 8d507acef18c003e276199af3a72edecf27fa881
+  SDLJWK_REV: 35d97dcbf1411ca0cf137b71f4150a9306a6d761
+  MALI_PANVK_REV: 200084e88e30224d09bc71755975a9e5ffff2b10
+
+jobs:
+  build-macos27-kernel:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Check out project repository (ci/recipient.pem + seal scripts)
+        uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+
+      - name: Check out pinned UniXNU framework
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ env.UNIXNU_REV }}
+          path: framework
+          persist-credentials: false
+
+      - name: Check out TB375FC Format-2 board skeleton (sdljwk)
+        uses: actions/checkout@v4
+        with:
+          repository: sdljwk/tb375fc-unixnu-ci
+          ref: ${{ env.SDLJWK_REV }}
+          path: device
+          persist-credentials: false
+
+      - name: Check out liimagination feat/mali-panvk-m2v2 (macOS 27.3 reference)
+        uses: actions/checkout@v4
+        with:
+          repository: liimagination/UniXNU-tb375fc
+          ref: ${{ env.MALI_PANVK_REV }}
+          path: mali-panvk
+          persist-credentials: false
+
+      - name: Select latest Xcode and install host build tools
+        run: |
+          set -euo pipefail
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "DEVELOPER_DIR=${XCODE_APP}/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="${XCODE_APP}/Contents/Developer"
+          xcodebuild -version
+          uname -m
+          df -h "$GITHUB_WORKSPACE"
+          brew install llvm lld mtools dtc openssl@3 zstd
+          if ! command -v unifdef >/dev/null; then
+            brew install unifdef
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+          echo "OPENSSL=$(brew --prefix openssl@3)/bin/openssl" >> "$GITHUB_ENV"
+
+      - name: Configure TB375FC for pure macOS 27.3 (26C5035r)
+        working-directory: framework
+        run: |
+          set -euo pipefail
+          python3 - ../device/board.toml <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          s = s.replace('os_profile = "ipados-27.0.1-24A446"', 'os_profile = "macos-27.3-26C5035r"')
+          s = s.replace('"os:configs/ipados.config"', '"os:configs/macos.config"')
+          s = s.replace(', "device:patches/xnu-12377/series"', '')
+          s = s.replace(
+              '"build-tb375fc-stubs.py", "build-tb375fc-storage.py",\n            "build-tb375fc-desktop-drivers.py",\n            ',
+              ''
+          )
+          p.write_text(s)
+          PY
+
+          cat > ../device/configs/tb375fc_macos27_defconfig <<'EOF'
+          CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+          CONFIG_XNU_BUILD_ARCHIVES=y
+          CONFIG_XNU_SOURCE_CORECRYPTO14=y
+          CONFIG_XNU_SOURCE_PTHREAD=y
+          CONFIG_XNU_ARM_DT_PLATFORM=y
+          CONFIG_XNU_ARMCPU=y
+          CONFIG_XNU_NATIVE_ARCH_TIMER=y
+          CONFIG_XNU_NATIVE_PAN=y
+          CONFIG_XNU_ARMVIRT_PLATFORM=n
+          CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+          EOF
+
+          export UNIXNU_DEVICE="$GITHUB_WORKSPACE/device"
+          ./unixnu defconfig --os macos-27 tb375fc_macos27_defconfig
+          ./unixnu status --os macos-27
+
+      - name: Build arm64e macOS 27.3 (26C5035r) XNU kernel
+        working-directory: framework
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/device
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=""
+          if [ "${{ inputs.skip_prelink }}" = "true" ]; then
+            EXTRA_ARGS="--skip-prelink"
+          fi
+          ./unixnu build --os macos-27 $EXTRA_ARGS kernel
+
+      - name: Seal macOS 27.3 kernel with recipient public certificate
+        run: |
+          set -euo pipefail
+          OUT_STAGE="$RUNNER_TEMP/kernel-stage"
+          mkdir -p "$OUT_STAGE"
+          KDIR=$(find framework/out -type d -name kernel -print -quit)
+          test -n "$KDIR"
+          cp -a "$KDIR/." "$OUT_STAGE/"
+          python3 project/ci/seal-artifact.py \
+            "$OUT_STAGE" \
+            "$RUNNER_TEMP/sealed" \
+            project/ci/recipient.pem \
+            --name tb375fc-macos27-kernel
+
+      - name: Upload encrypted macOS 27.3 kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tb375fc-macos27-kernel-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sealed/tb375fc-macos27-kernel.tar.gz.cms
+            ${{ runner.temp }}/sealed/manifest.json
+          if-no-files-found: error
+          retention-days: 7
