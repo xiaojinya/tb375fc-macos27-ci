@@ -133,6 +133,29 @@ jobs:
           CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
           EOF
 
+          # Fix ArmCpu weak_import hooks so static arm64e RELEASE/DEVELOPMENT kernel linking succeeds
+          git submodule update --init --depth 1 drivers/ArmCpu
+          python3 - drivers/ArmCpu/ArmCpu.cpp <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          old = (
+              'extern "C" void (*arm64_platform_sleep_hook) (boolean_t boot_cpu) __attribute__((weak_import));\n'
+              'extern "C" boolean_t (*arm64_platform_idle_enter_hook) (cpu_id_t cpu_id, boolean_t no_local_timer,\n'
+              '                                                        boolean_t (*migrate_local_timers) (void)) __attribute__((weak_import));\n'
+              'extern "C" void (*arm64_platform_idle_resume_hook) (cpu_id_t cpu_id) __attribute__((weak_import));'
+          )
+          new = (
+              'extern "C" __attribute__((weak)) void (*arm64_platform_sleep_hook) (boolean_t boot_cpu) = nullptr;\n'
+              'extern "C" __attribute__((weak)) boolean_t (*arm64_platform_idle_enter_hook) (cpu_id_t cpu_id, boolean_t no_local_timer,\n'
+              '                                                        boolean_t (*migrate_local_timers) (void)) = nullptr;\n'
+              'extern "C" __attribute__((weak)) void (*arm64_platform_idle_resume_hook) (cpu_id_t cpu_id) = nullptr;'
+          )
+          assert old in s, 'ArmCpu weak_import hook block not found'
+          p.write_text(s.replace(old, new, 1))
+          print('Patched ArmCpu.cpp weak hook definitions cleanly')
+          PY
+
           export UNIXNU_DEVICE="$GITHUB_WORKSPACE/device"
           ./unixnu defconfig --os macos-27 tb375fc_macos27_defconfig
           ./unixnu status --os macos-27
