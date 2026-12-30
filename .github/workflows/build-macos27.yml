@@ -202,9 +202,12 @@ jobs:
           set -euo pipefail
           OUT_STAGE="$RUNNER_TEMP/kernel-stage"
           mkdir -p "$OUT_STAGE"
-          KDIR=$(find framework/out -type d -name kernel -print -quit)
-          test -n "$KDIR"
+          KFILE=$(find framework/out -type f -name 'kernel.macho' -print -quit)
+          test -f "$KFILE"
+          KDIR=$(dirname "$KFILE")
+          ls -lh "$KDIR"
           cp -a "$KDIR/." "$OUT_STAGE/"
+          test -f "$OUT_STAGE/kernel.macho"
           python3 project/ci/seal-artifact.py \
             "$OUT_STAGE" \
             "$RUNNER_TEMP/sealed" \
