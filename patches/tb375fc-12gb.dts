@@ -1,0 +1,17 @@
+/dts-v1/;
+/include/ "mt6897.dtsi"
+
+/ {
+	model = "Lenovo TB375FC (12 GiB Tianma)";
+	compatible = "lenovo,tb375fc", "mediatek,mt6897";
+
+	/*
+	 * Live-verified 12 GiB contiguous System RAM bank above mblock-8-dramc-rk0
+	 * (0x1BFFFE000-0x1BFFFFFFF) and strictly below Secure Top 12G (0x32C510000):
+	 * 0x1C0000000 .. 0x32C3FFFFF (5.69 GiB, 2 MiB aligned, zero reserved holes).
+	 */
+	memory@1c0000000 {
+		device_type = "memory";
+		reg = <0x1 0xc0000000 0x1 0x6c400000>;
+	};
+};

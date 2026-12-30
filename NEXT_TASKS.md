@@ -4,12 +4,14 @@
 
 ## 一、需要用户人工配合的前置操作（按优先级排序）
 
-- [x] **1. 连接联想平板执行只读硬件核验（已完成！详见 `联想小新Pad-Pro-12.7-ADB硬件报告.md`）**
-  - 已确认：**`TB375FC` (`P98300DA2`, `mt6897`/`mt8792`)**、**12 GiB RAM (`ro.boot.ddr_size=12884901888`)**、**256 GB 存储档 (`112b0000.ufshci`)**、**国行 `ZUXOS_1.5.10.103_260525_PRC` (Android 16)**、`slot=_a`、`flash.locked=1`；`/vendor/firmware/` 确认存在 `mali_csffw.bin`、6 个 `soc7_0_ram_*.bin`、`wifi.cfg` 及 `novatek_ts_fw_{boe,tm}.bin`。
-  - 剩余非 Root 不可读项：实装面板（天马 vs BOE）与 12 GiB 精确物理内存表（`/proc/iomem` + `/sys/firmware/fdt`）。
-- [x] **2. 重启主机进入 BIOS 开启 Intel VT-x（已完成！WSL2 Ubuntu 24.04 已激活并编出 `SILICIUM_UEFI.fd`）**
-- [ ] **3. 决策是否启用 GitHub Actions `macos-26` 云端编译或借用 M1 MacBook Air**
-  - 先在 Windows + WSL2 上复现 UEFI、XNU 与 `feat/mali-panvk-m2v2`（macOS 27.3）可本地编译的组件；进入 `NativeAdrenoMetal.bundle`（ObjC++）、`libvulkan_panfrost.dylib`（arm64e Darwin）、`metal2vulkan` 与 APFS/IPSW 打包阶段时再按需借用 M1 MacBook Air。
+- [x] **1. 连接联想平板执行只读硬件核验、备份、解锁与 12 GiB 数据提取（已完成！）**
+  - 已确认并完成：**`TB375FC` (`P98300DA2`, `mt6897`/`mt8792`)**、**12 GiB RAM (`0x40000000–0x33fffffff`)**、**256 GB UFS (`lua2_size=0x3b96000000`)**、**天马 144Hz 屏（`nt36532_dsi_vdo_144hz_tianma_lcm_drv`，FB `0xfc16f000`）**；已完成 8 分区 ReadBack 只读备份、降级 `ZUI 16.0.20.091`、解锁 BL（`ro.boot.flash.locked=0`）并刷回原厂 `lk.img`，拉齐 12 个 `/vendor/firmware/` 闭源固件与 `live-fdt.dtb` / `iomem.txt`。
+- [x] **2. 重启主机进入 BIOS 开启 Intel VT-x 并编出 12 GiB 专属 UEFI（已完成！）**
+  - 已基于实机 `iomem.txt` + `live-fdt.dts` 生成 `patches/tb375fc-12gb-MemoryMapLib.c`（71 条描述符，0 间隙/0 重叠，100% 覆盖全部 46 个 `/reserved-memory` 节点）并在 WSL2 编出 `artifacts/SILICIUM_UEFI-12gb.fd` 与 `artifacts/uefi-boot-12gb.img`。
+- [ ] **3. 实机首次点亮 12 GiB UEFI（零写入试机）**
+  - 在平板 Fastboot 模式下执行 `fastboot boot artifacts/uefi-boot-12gb.img`，核验 Mu-Silicium UEFI 与 UniXNU 菜单在 12 GiB 天马屏上正常亮屏显示。
+- [ ] **4. 编译 macOS 27.3 用户态 Mali PanVK GPU 栈并封装 APFS 系统镜像**
+  - 通过 GitHub Actions `macos-26` CI 或 M1 MacBook Air 编译 `NativeAdrenoMetal.bundle`、`metal2vulkan` 与 Mesa `PanVK v11`，注入本机 `firmware/extracted/tb375fc-unit/vendor_firmware/` 闭源固件，制作 macOS 27.3 APFS 系统卷（优先外接 USB-C SSD 无损试跑，稳态后再切分 256 GB UFS 尾部）。
 
 ---
 

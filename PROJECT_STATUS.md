@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-30（🎉 **GitHub Actions `macos-26` 免费云端全绿编出 137 MiB `macOS 27.3 (26C5035r)` `arm64e` 预链接 `kernel.macho` 并已本机私钥解密验签！** 同时 WSL2 已编出 `SILICIUM_UEFI.fd`，实机已核验为 `TB375FC / 12 GiB / 256 GB / ZUXOS 1.5.10.103`）
-- **当前阶段**：**`SILICIUM_UEFI.fd`（8.0 MiB）与 `macOS 27.3` `arm64e` 预链接 `kernel.macho`（137 MiB）均已在手！** 下一阶段两路并进：① 在云端 `macos-26` 扩展编出 `feat/mali-panvk-m2v2` 完整 GPU（`NativeAdrenoMetal.bundle` + Mesa PanVK v11）+ 原生 Wi-Fi 6 驱动；② 备齐原厂救砖包、完成 `ReadBack` 备份并提取本机 12 GiB 真实 FDT 以定制 12 GiB UEFI。
+- **最后更新**：2026-12-30（🎉 **实机 BL 正式解锁 + 8 分区 ReadBack 备份 + 12 GiB 天马屏实机取证 + 12 GiB 专属 `SILICIUM_UEFI-12gb.fd` & `uefi-boot-12gb.img` 全量编出！** 连同云端已解密的 137 MiB `macOS 27.3` `arm64e` `kernel.macho` 全部就绪）
+- **当前阶段**：**实机已解锁（`ro.boot.flash.locked=0`, `orange`, 已刷回原厂 `091` `lk.img`）+ 12 GiB 天马屏专属 UEFI（`uefi-boot-12gb.img`）与 137 MiB `macOS 27.3` 预链接内核均已在手！** 下一步：① 在实机 Fastboot 执行 `fastboot boot artifacts/uefi-boot-12gb.img` 首次点亮 12 GiB UEFI；② 在云端 `macos-26` 或 M1 上补齐 `NativeAdrenoMetal.bundle` + Mesa PanVK v11 GPU 栈与 APFS 系统卷封装。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
 
 ---
@@ -39,6 +39,9 @@
 
 ## 二、当前已核实阻塞项
 
-1. **🟢 已解除（主机 BIOS / WSL2）**：Intel VT-x 已开启，WSL2 `Ubuntu-24.04.5 LTS`（6C / 7.7 GiB RAM / 939 GB ext4）已就绪并完成 `SILICIUM_UEFI.fd`（8.0 MiB）与 `uefi-boot.img`（604 KiB）全量编译。
-2. **🔴 阻塞项 1（实机未连接，平板在车上）**：用户平板尚未通过 USB 连接授权 ADB，12 GB 物理 DRAM 分布（`MemoryMapLib.c` 与 `xnu-start-s-ram8g.patch` 适配）、面板（天马 vs BOE）及存储容量（128 GB vs 256 GB）均待实机只读核验。
-3. **🟡 阻塞项 2（macOS 专属用户态组件）**：`NativeAdrenoMetal.bundle`（ObjC++ `arm64e`）、Mesa PanVK v11 `libvulkan_panfrost.dylib`（`xcrun --sdk macosx`）及 `hdiutil` APFS 镜像封装需要 macOS 环境（后续按需借用 M1 MacBook Air）；XNU 内核本身已确认可通过 `UniXNU/scripts/linux/setup-toolchain.py` 在 WSL2 交叉编译。
+1. **🟢 已解除（主机 BIOS / WSL2）**：Intel VT-x 已开启，WSL2 `Ubuntu-24.04.5 LTS` 已完成 12 GiB 天马屏专属 `SILICIUM_UEFI-12gb.fd`（8.0 MiB，SHA-256 `7abc342c...`）与 `uefi-boot-12gb.img`（604 KiB，SHA-256 `670e62b5...`）全量编译。
+2. **🟢 已解除（实机解锁、12 GiB 内存表、面板与闭源固件）**：
+   - 已在办公室电脑通过 `SPFlashToolV6` 完成 8 个出厂唯一分区 ReadBack 只读备份（`proinfo`/`nvram`/`nvcfg`/`nvdata`/`persist`/`protect1`/`protect2`/`seccfg`）；
+   - 已安全降级至 `ZUI 16.0.20.091`（未触碰 `preloader_a/b`），通过工程 `lk_a`（MD5 `2c01c2ecf1768555d75abf0e42cf7a78`）解锁 BL（`ro.boot.flash.locked=0`, `orange`）并刷回原厂 `lk.img`；
+   - 通过 Magisk `init_boot_a` 提取完整 `iomem.txt`、`live-fdt.dtb`（612 KB，已反编译 `live-fdt.dts`）、`dmesg_full.txt` 与 12 个 `/vendor/firmware/` 闭源固件，实证锁定 **144Hz 天马屏（`nt36532_dsi_vdo_144hz_tianma_lcm_drv`）**、**Framebuffer `0xfc16f000`** 与 **12 GiB 完整内存范围 `0x40000000–0x33fffffff`**（含 `0x1bfffe000` `dramc-rk0` 与 `0x32c510000–0x33fffffff` 顶部保留区）。
+3. **🟡 剩余待办（macOS 27.3 用户态 GPU 栈与 APFS 封装）**：137 MiB `macOS 27.3` 预链接内核已由 `macos-26` CI 编出并解密至 `artifacts/macos27-kernel/payload/`；`NativeAdrenoMetal.bundle`、`metal2vulkan`、`libvulkan_panfrost.dylib` 与 APFS 系统卷封装待通过 `macos-26` CI 或 M1 MacBook Air 完成。

@@ -1,5 +1,17 @@
 # CHANGELOG.md — 项目变更日志
 
+## [0.3.0] - 2026-12-30（重大里程碑：实机解锁 BL + 12 GiB 天马屏实机取证 + 12 GiB 专属 UEFI 编译通过）
+
+### Added & Verified
+- **实机安全解锁与全套取证完成**：
+  - 通过 `SPFlashToolV6` 完成 8 个出厂唯一分区只读备份（`proinfo`/`nvram`/`nvcfg`/`nvdata`/`persist`/`protect1`/`protect2`/`seccfg`）；
+  - 未触碰 `preloader_a/b` 安全降级至 `ZUI 16.0.20.091`，通过已验 MD5（`2c01c2ecf1768555d75abf0e42cf7a78`）工程 `lk_a` 正式解锁 BL（`ro.boot.flash.locked=0`, `verifiedbootstate=orange`）并刷回原厂 `lk.img`；
+  - 通过 Magisk `init_boot_a` 提取 `iomem.txt`、`live-fdt.dtb`（反编译 `live-fdt.dts` 852 KB）、`dmesg_full.txt` 与 12 个 `/vendor/firmware/` 闭源固件，实证锁定 **144Hz 天马屏（`nt36532_dsi_vdo_144hz_tianma_lcm_drv`）**、**Framebuffer `0xfc16f000`** 与 **12 GiB DRAM（`0x40000000–0x33fffffff`）**。
+- **12 GiB 天马屏专属 UEFI 编译通过**：
+  - 新增 [tb375fc-12gb-MemoryMapLib.c](patches/tb375fc-12gb-MemoryMapLib.c)（71 条描述符，0 间隙/0 重叠覆盖完整 12.00 GiB，100% 覆盖实机 46 个 `/reserved-memory` 节点，含 `0x1bfffe000` `dramc-rk0` 与 `0x32c510000–0x33fffffff` `Secure Top 12G`）；
+  - 更新 [build_uefi_tb375fc.sh](scripts/linux/build_uefi_tb375fc.sh) 自动应用 12 GiB 补丁，并在 WSL2 成功编出 `artifacts/SILICIUM_UEFI-12gb.fd`（8.0 MiB，SHA-256 `7abc342c6d499c4e543907e5b93975dd48ae9952b90eb9a50e35262b3494be72`）与 `artifacts/uefi-boot-12gb.img`（604 KiB，SHA-256 `670e62b573715a7c1e7f75be6c8fd7020647dc6accfff5422c816e4e08c6b0f4`）。
+- **私有 Gitea 同步**：主仓已绑定 `ssh://gitea-agy/xmeng/pad2macos.git` 并推送 `main`。
+
 ## [0.2.0] - 2026-12-30（重大里程碑：云端 `macos-26` 编出 137 MiB `macOS 27.3` `arm64e` 预链接内核并本机解密验签）
 
 ### Added & Verified

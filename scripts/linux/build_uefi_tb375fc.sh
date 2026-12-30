@@ -13,6 +13,11 @@ echo "=== [1/4] Stage device & UniXNU framework on native ext4 ($WORK) ==="
 rm -rf "$WORK"
 mkdir -p "$WORK/tmp"
 git -c core.autocrlf=false clone --quiet "${REPO_ROOT}/forks/sdljwk-tb375fc-unixnu-ci" "$WORK/device"
+if [ -f "${REPO_ROOT}/patches/tb375fc-12gb-MemoryMapLib.c" ]; then
+  echo "Applying 12 GiB Tianma live-verified MemoryMapLib.c override..."
+  cp "${REPO_ROOT}/patches/tb375fc-12gb-MemoryMapLib.c" \
+     "$WORK/device/uefi-tb375fc/Platforms/Lenovo/tb375fcPkg/Library/MemoryMapLib/MemoryMapLib.c"
+fi
 git -c core.autocrlf=false clone --quiet "${REPO_ROOT}/upstream/UniXNU" "$WORK/framework"
 
 cd "$WORK/framework"
@@ -48,16 +53,18 @@ clang --target=aarch64-none-elf -c -O2 \
 llvm-objcopy -O binary "$RUNNER_TEMP/BootShim-planB-100m.o" "$RUNNER_TEMP/BootShim-planB-100m.bin"
 
 FD="$RUNNER_TEMP/Mu-Silicium/Build/tb375fcPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"
+cp "$FD" "$ART/SILICIUM_UEFI-12gb.fd"
 cp "$FD" "$ART/SILICIUM_UEFI.fd"
 cp "$RUNNER_TEMP/BootShim-planB-100m.bin" "$ART/BootShim-planB-100m.bin"
 cp "$RUNNER_TEMP/tb375fc-board.dtb" "$ART/tb375fc-board.dtb"
 
 BOOT="$(find "$WORK/framework/out" -type f -name 'boot*.img' -print -quit 2>/dev/null || true)"
 if [ -n "$BOOT" ]; then
+  cp "$BOOT" "$ART/uefi-boot-12gb.img"
   cp "$BOOT" "$ART/uefi-boot.img"
 fi
 
 echo "=== Artifact SHA-256 ==="
-sha256sum "$ART/SILICIUM_UEFI.fd" "$ART/BootShim-planB-100m.bin" "$ART/tb375fc-board.dtb" "$ART/uefi-boot.img" 2>/dev/null || true
-ls -lh "$ART/SILICIUM_UEFI.fd" "$ART/BootShim-planB-100m.bin" "$ART/tb375fc-board.dtb" "$ART/uefi-boot.img" 2>/dev/null || true
+sha256sum "$ART/SILICIUM_UEFI-12gb.fd" "$ART/uefi-boot-12gb.img" "$ART/BootShim-planB-100m.bin" "$ART/tb375fc-board.dtb" 2>/dev/null || true
+ls -lh "$ART/SILICIUM_UEFI-12gb.fd" "$ART/uefi-boot-12gb.img" "$ART/BootShim-planB-100m.bin" "$ART/tb375fc-board.dtb" 2>/dev/null || true
 echo "=== UEFI BUILD COMPLETE ==="
