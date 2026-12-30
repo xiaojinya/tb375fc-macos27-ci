@@ -117,6 +117,8 @@ jobs:
           HIDDEN_WEAK void tb375fc_buttons_probe(void) {}
           HIDDEN_WEAK void tb375fc_mali_probe(void) {}
           HIDDEN_WEAK void tb375fc_touch_probe(void) {}
+          /* Exported for XnuPrelink AMFI reviewed_sites binding (15 = 32 KiB kernel stack shift) */
+          __attribute__((used, visibility("default"))) int unixnu_kernel_stack_shift = 15;
           EOF
 
           # Fix missing RELEASE-only declarations in upstream macos-bt-h4-prestop-pac-guard.patch (keeps exact hunk line count)
