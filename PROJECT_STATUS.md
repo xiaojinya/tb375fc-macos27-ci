@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-30（**目标平板已实机只读核验为 `TB375FC / P98300DA2 / 12 GiB RAM / 256 GB 存储 / ZUXOS 1.5.10.103 PRC`**！完全命中 `feat/mali-panvk-m2v2` 硬件平台；WSL2 已跑满全部非 Mac 构建环节）
-- **当前阶段**：**实机硬件核验完成 + Windows/WSL2 准备与编译验证 100% 跑满**。接下来进入两大关键前置：① 接入 **M1 MacBook Air（装 Xcode）** 编译 `arm64e` macOS 27.3 XNU 内核与 Mali PanVK GPU 栈；② 备齐国行 `ZUXOS 1.5.10.103` 原厂救砖包（SPFlashToolV6 + 签名 DA）并在解锁前确认安全解锁与 12 GiB 物理 FDT 提取方案。
+- **最后更新**：2026-12-30（🎉 **GitHub Actions `macos-26` 免费云端全绿编出 137 MiB `macOS 27.3 (26C5035r)` `arm64e` 预链接 `kernel.macho` 并已本机私钥解密验签！** 同时 WSL2 已编出 `SILICIUM_UEFI.fd`，实机已核验为 `TB375FC / 12 GiB / 256 GB / ZUXOS 1.5.10.103`）
+- **当前阶段**：**`SILICIUM_UEFI.fd`（8.0 MiB）与 `macOS 27.3` `arm64e` 预链接 `kernel.macho`（137 MiB）均已在手！** 下一阶段两路并进：① 在云端 `macos-26` 扩展编出 `feat/mali-panvk-m2v2` 完整 GPU（`NativeAdrenoMetal.bundle` + Mesa PanVK v11）+ 原生 Wi-Fi 6 驱动；② 备齐原厂救砖包、完成 `ReadBack` 备份并提取本机 12 GiB 真实 FDT 以定制 12 GiB UEFI。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
 
 ---

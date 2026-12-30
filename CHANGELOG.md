@@ -1,5 +1,11 @@
 # CHANGELOG.md — 项目变更日志
 
+## [0.2.0] - 2026-12-30（重大里程碑：云端 `macos-26` 编出 137 MiB `macOS 27.3` `arm64e` 预链接内核并本机解密验签）
+
+### Added & Verified
+- **GitHub Actions `macos-26` 加密 CI 跑通（Run #8 `52704375564`）**：成功编译并预链接纯 **`macOS 27.3 (26C5035r)`** `arm64e` `MH_FILESET` 内核 `kernel.macho`（137 MiB，SHA-256 `e9bc8e1d9fb3877ec17ac6d748caa202a257f979e7cc09029a7efc2539f2a9a1`），经 `CMS AES-256-GCM / RSA-OAEP-SHA256` 加密下载并在本机 WSL2 使用本地私钥验签解密至 `artifacts/macos27-kernel/payload/`。
+- **防砖门禁与 `buntos-TB375FC` 审计**：引入 `blackmallangcow/buntos-TB375FC` 的 `buntos-flash`（60/60 单测通过），新增 `verify_recovery_kit.ps1`、`pull_tb375fc_firmware.ps1`、`safe_slot_check.ps1` 与国行 `ZUXOS 1.5.10.103` 救砖与解锁核验清单。
+
 ## [0.1.4] - 2026-12-30（实机只读硬件核验完成：确认 TB375FC 12 GiB / 256 GB 国行 ZUXOS 1.5.10.103）
 
 ### Verified
