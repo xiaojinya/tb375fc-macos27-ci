@@ -98,11 +98,33 @@ jobs:
           p.write_text(s)
           PY
 
+          # Fix missing RELEASE-only declarations in upstream macos-bt-h4-prestop-pac-guard.patch (keeps exact hunk line count)
+          python3 - profiles/os/macos-27.3-26C5035r/patches/xnu-12377/macos-bt-h4-prestop-pac-guard.patch <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          s = s.replace(
+              '+\tset_saved_state_pc(state, lr);',
+              '+\textern int proc_pid(proc_t); ss->pc = lr;'
+          )
+          p.write_text(s)
+          PY
+
           cat > ../device/configs/tb375fc_macos27_defconfig <<'EOF'
           CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
           CONFIG_XNU_BUILD_ARCHIVES=y
           CONFIG_XNU_SOURCE_CORECRYPTO14=y
           CONFIG_XNU_SOURCE_PTHREAD=y
+          CONFIG_XNU_SOURCE_STORAGE=y
+          CONFIG_XNU_OWNER_ROOT_AUDIT=y
+          CONFIG_XNU_OWNER_ROOT_TRUST=y
+          CONFIG_XNU_OWNER_CACHE_MOUNT=y
+          CONFIG_XNU_OWNER_CACHE_STARTUP=y
+          CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+          CONFIG_XNU_NATIVE_RAM_BLOCK=y
+          CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+          CONFIG_XNU_OWNER_DATA_MOUNT=y
+          CONFIG_XNU_OWNER_DATA_VOLUME_UUID="65220E14-EE5C-4DE0-9211-FCA573354022"
           CONFIG_XNU_ARM_DT_PLATFORM=y
           CONFIG_XNU_ARMCPU=y
           CONFIG_XNU_NATIVE_ARCH_TIMER=y
