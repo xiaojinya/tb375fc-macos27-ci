@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-30（WSL2 `Ubuntu-24.04` 已完成 **`SILICIUM_UEFI.fd` + `uefi-boot.img` 全量编译** 与 **`/opt/unixnu-linux` XNU 交叉编译工具链全量编译**；锁定纯 macOS 27.3 `feat/mali-panvk-m2v2` 路线）
-- **当前阶段**：**Phase 1 引导链（UEFI + BootShim + DTB）与 Linux XNU 交叉工具链（定制 Clang 24 + `ld64-956.6` + `migcom` + `iig` + `lzfse`）已在 WSL2 全部编通！** 等待平板从车上取回执行只读 12 GB 硬件核验，以及用户授权下载 macOS 27.3 (`26C5035r`) 必要内核/镜像基础文件。
+- **最后更新**：2026-12-30（WSL2 已跑满全部非 Mac 构建环节：完成 `SILICIUM_UEFI.fd`、`/opt/unixnu-linux`、`macOS 27.3` IPSW 内核组件拉取与 100+ XNU 补丁打通，并实测锁定 `arm64e` 4 参数 `__ptrauth` 为必须切 M1/Xcode 的精确边界）
+- **当前阶段**：**Windows + WSL2 本地准备与验证已全部达到 100% 上限**。等待两项输入即可直接推进实机启动：① 办公室 Codex 采回的平板 12 GB 硬件报告；② 接入 M1 MacBook Air（使用已预置的 `scripts/macos/` 与 `scripts/windows/remote_build.ps1`）执行 `arm64e` macOS 27.3 内核与 Mali PanVK GPU 栈编译。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
 
 ---
