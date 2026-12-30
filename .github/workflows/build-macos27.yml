@@ -106,6 +106,17 @@ jobs:
           {
               (void)pid; (void)name; (void)status;
           }
+          HIDDEN_WEAK void native_legacy_display_late_probe(void) {}
+          HIDDEN_WEAK int native_ufs_store_readv(void *a, uint64_t b, uint64_t c, void *d)
+          {
+              (void)a; (void)b; (void)c; (void)d;
+              return -1;
+          }
+          HIDDEN_WEAK void tb375fc_aks_probe(void) {}
+          HIDDEN_WEAK void tb375fc_backlight_probe(void) {}
+          HIDDEN_WEAK void tb375fc_buttons_probe(void) {}
+          HIDDEN_WEAK void tb375fc_mali_probe(void) {}
+          HIDDEN_WEAK void tb375fc_touch_probe(void) {}
           EOF
 
           # Fix missing RELEASE-only declarations in upstream macos-bt-h4-prestop-pac-guard.patch (keeps exact hunk line count)
