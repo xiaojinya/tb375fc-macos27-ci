@@ -6,10 +6,10 @@ TB375FC macOS 27.3 desktop late-init hook in kern_exec.c:
    to prevent noisy crash-looping background daemons from starving CPU/vnodes.
 --- a/bsd/kern/kern_exec.c
 +++ b/bsd/kern/kern_exec.c
-@@ -9429,6 +9429,73 @@
- 	if (!error) native_owner_macos_cryptex_view(p, scratch);
- 	if (!error) native_owner_macos_gpu_addon(p, scratch);
+@@ -10578,6 +10578,73 @@
  	if (!error) native_owner_macos_boot_shims(p, scratch);
+ 	if (!error) native_gpu_addon_release();
+ 	if (!error) native_owner_macos_materialize_library_apple();
 +	if (!error) {
 +		extern void tb375fc_dummy_eth_probe(void);
 +		extern void tb375fc_mali_probe(void);
