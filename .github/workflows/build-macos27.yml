@@ -20,7 +20,15 @@ on:
       run_data_seed:
         description: "Also build sealed macOS 27.3 APFS Data seed (.dbr) in parallel"
         type: boolean
+        default: false
+      run_kernel:
+        description: "Build arm64e macOS 27.3 XNU kernel"
+        type: boolean
         default: true
+      run_boot_shim:
+        description: "Build tiny arm64e apfs_boot_util bootshim addon + owner TrustCache (~1 min)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +47,7 @@ env:
 
 jobs:
   build-macos27-kernel:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kernel != false }}
     runs-on: macos-26
     timeout-minutes: 120
     steps:
@@ -362,5 +371,66 @@ jobs:
           path: |
             ${{ runner.temp }}/sealed-seed/tb375fc-macos27-data-seed.tar.gz.cms
             ${{ runner.temp }}/sealed-seed/manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos27-boot-shim:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_boot_shim == true }}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Check out pinned UniXNU framework
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ env.UNIXNU_REV }}
+          path: framework
+          persist-credentials: false
+
+      - name: Build arm64e apfs_boot_util shim addon (4 KiB pagesize) and owner TrustCache v2
+        working-directory: framework
+        run: |
+          set -euo pipefail
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          export DEVELOPER_DIR="${XCODE_APP}/Contents/Developer"
+          mkdir -p "$RUNNER_TEMP/bootshim-out"
+          python3 - "$RUNNER_TEMP/bootshim-out" <<'PY'
+          import importlib.util, json, struct, sys
+          from pathlib import Path
+          out = Path(sys.argv[1])
+          spec = importlib.util.spec_from_file_location('bbr', 'scripts/build-boot-runtime.py')
+          bbr = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(bbr)
+          work = out / 'work'
+          work.mkdir(parents=True, exist_ok=True)
+          addon = bbr.build_boot_shims(work, base=None, pagesize=4096)
+          hashes = bbr.addon_hashes(addon, work / 'verify')
+          assert len(hashes) == 1, f'expected 1 CDHash, got {hashes}'
+          cdhash = bytes.fromhex(hashes[0])
+          assert len(cdhash) == 20
+          # Build raw TrustCache v2 (24-byte header + 1 * 24-byte entry: hash[20], hash_type=2 (SHA256), flags=0, pad=0)
+          # Match UniXNU TrustCache v2 entry format (hash_type=2, flags=0)
+          tc_uuid = bytes.fromhex('5442333735464330424f4f545348494d')
+          tc_v2 = struct.pack('<I16sI', 2, tc_uuid, 1) + cdhash + bytes([2, 0, 0, 0])
+          assert len(tc_v2) == 48
+          (out / 'kernel.macho.gpuaddon').write_bytes(addon.read_bytes())
+          (out / 'bootshim.trustcache.v2').write_bytes(tc_v2)
+          (out / 'bootshim.json').write_text(json.dumps({
+              'cdhash': hashes[0],
+              'addon_bytes': addon.stat().st_size,
+              'trustcache_bytes': len(tc_v2),
+          }, indent=2))
+          print('Built bootshim addon:', addon.stat().st_size, 'B, CDHash:', hashes[0])
+          PY
+          ls -lh "$RUNNER_TEMP/bootshim-out/"
+
+      - name: Upload open-source apfs_boot_util shim addon + owner TrustCache
+        uses: actions/upload-artifact@v4
+        with:
+          name: tb375fc-macos27-bootshim-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/bootshim-out/kernel.macho.gpuaddon
+            ${{ runner.temp }}/bootshim-out/bootshim.trustcache.v2
+            ${{ runner.temp }}/bootshim-out/bootshim.json
           if-no-files-found: error
           retention-days: 7
