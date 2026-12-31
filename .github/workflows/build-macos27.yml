@@ -274,7 +274,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          KC_PATH=$(./unixnu ipsw --os macos-27 KernelCache | tail -n 1)
+          KC_PATH=$(./unixnu ipsw --os macos-27 fetch KernelCache | tail -n 1)
           test -f "$KC_PATH"
           export TB375FC_KC_PATH="$KC_PATH"
           echo "Using decompressed 26C5035r kernelcache: $TB375FC_KC_PATH"
