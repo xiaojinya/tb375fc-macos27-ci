@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Build TB375FC arm64e Mesa PanVK v11 (libvulkan_panfrost.dylib) + In-Process
+NativeAdrenoMetal.bundle (metal2vulkan 87a869f + PAC rewrite + 4 KiB codesign)
++ TrustCache v2 blob on macOS Apple Silicon CI."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+
+MESA_COMMIT = "85fda3b36405bcaea8bffc64aa4f2651dc90770d"
+MESA_MIRROR = "https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa"
+M2V_COMMIT = "87a869f7fc4b73265d4812c40d8cccb6a83c7b17"
+M2V_REPO = "https://github.com/UniXNU/metal2vulkan.git"
+
+
+def run(cmd, **kw):
+    print("+", " ".join(str(c) for c in cmd), flush=True)
+    subprocess.run([str(c) for c in cmd], check=True, **kw)
+
+
+def read(cmd):
+    return subprocess.check_output([str(c) for c in cmd], text=True).strip()
+
+
+def git_fetch_commit(url: str, commit: str, dst: Path):
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True)
+    run(["git", "init"], cwd=dst)
+    run(["git", "remote", "add", "origin", url], cwd=dst)
+    run(["git", "fetch", "--depth=1", "origin", commit], cwd=dst)
+    run(["git", "checkout", "--detach", "FETCH_HEAD"], cwd=dst)
+
+
+def write_trustcache_v2(cdhashes_hex: list[str], out_path: Path):
+    entries = sorted(bytes.fromhex(h) for h in cdhashes_hex)
+    for e in entries:
+        assert len(e) == 20
+    uuid_seed = hashlib.sha256(b"tb375fc-panvk-metal-tc:" + b"".join(entries)).digest()[:16]
+    header = struct.pack("<I16sI", 2, uuid_seed, len(entries))
+    body = b"".join(e + struct.pack("<BBH", 2, 0, 0) for e in entries)
+    out_path.write_bytes(header + body)
+    print(f"Wrote TrustCache v2 ({len(entries)} entries, {out_path.stat().st_size} B) -> {out_path}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--framework", required=True, type=Path)
+    ap.add_argument("--mali-panvk", required=True, type=Path)
+    ap.add_argument("--work", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    args = ap.parse_args()
+
+    fw = args.framework.resolve()
+    mali = args.mali_panvk.resolve()
+    work = args.work.resolve()
+    out = args.out.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+
+    sdk = read(["xcrun", "--sdk", "macosx", "--show-sdk-path"])
+    find = lambda tool: read(["xcrun", "--sdk", "macosx", "--find", tool])
+    llvm_prefix = read(["brew", "--prefix", "llvm"])
+    objcopy = Path(llvm_prefix) / "bin/llvm-objcopy"
+    assert objcopy.is_file(), f"Missing {objcopy}"
+
+    # 1. Clone & patch Mesa @ 85fda3b for Darwin PanVK v11
+    print("=== [1/4] Cloning & Patching Mesa PanVK v11 ===", flush=True)
+    mesa_src = work / "mesa-src"
+    git_fetch_commit(MESA_MIRROR, MESA_COMMIT, mesa_src)
+    run(["git", "apply", str(mali / "userspace/panvk-darwin/mesa-panvk-darwin.patch")], cwd=mesa_src)
+    shim_dir = mesa_src / "src/panfrost/vulkan/darwin_shim"
+    shim_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(mali / "userspace/panvk-darwin/panthor_darwin_shim.c", shim_dir / "panthor_darwin_shim.c")
+    shutil.copyfile(mali / "userspace/panvk-darwin/xf86drm.h", shim_dir / "xf86drm.h")
+    shutil.copyfile(mali / "drivers/gpu/Tb375fcMaliABI.h", shim_dir / "Tb375fcMaliABI.h")
+    shutil.copyfile(mali / "userspace/panvk-darwin/v11.xml", mesa_src / "src/panfrost/genxml/v11.xml")
+
+    # 2. Build host mesa_clc + vtn_bindgen2 + panfrost_compile, then cross-compile arm64e libvulkan_panfrost.dylib
+    print("=== [2/4] Building Host Mesa Compilers & arm64e libvulkan_panfrost.dylib ===", flush=True)
+    host_clc = work / "build-host-clc"
+    host_env = os.environ.copy()
+    host_env["PATH"] = f"{llvm_prefix}/bin:" + host_env.get("PATH", "")
+    host_env["CMAKE_PREFIX_PATH"] = f"{llvm_prefix}:{read(['brew', '--prefix', 'spirv-llvm-translator'])}:{read(['brew', '--prefix', 'spirv-tools'])}"
+    host_env["PKG_CONFIG_PATH"] = f"{read(['brew', '--prefix', 'spirv-llvm-translator'])}/lib/pkgconfig:{read(['brew', '--prefix', 'spirv-tools'])}/lib/pkgconfig:" + host_env.get("PKG_CONFIG_PATH", "")
+    run([
+        "meson", "setup", host_clc, mesa_src,
+        "-Dgallium-drivers=", "-Dvulkan-drivers=",
+        "-Dplatforms=", "-Dglx=disabled", "-Degl=disabled", "-Dgbm=disabled",
+        "-Dopengl=false", "-Dgles1=disabled", "-Dgles2=disabled",
+        "-Dmesa-clc=enabled", "-Dinstall-mesa-clc=false",
+        "-Dprecomp-compiler=enabled", "-Dinstall-precomp-compiler=false",
+        "-Dllvm=enabled", "-Dshared-llvm=disabled",
+        "-Dxmlconfig=disabled", "-Dlibunwind=disabled", "-Dzstd=disabled", "-Dexpat=disabled",
+        "-Dbuildtype=release",
+    ], env=host_env)
+    run([
+        "ninja", "-C", host_clc,
+        "src/compiler/clc/mesa_clc",
+        "src/compiler/spirv/vtn_bindgen2",
+        "src/panfrost/clc/panfrost_compile",
+    ], env=host_env)
+
+    cross_flags = ["-target", "arm64e-apple-macos15.0", "-isysroot", sdk, "-fstack-protector-strong", "-DPANTHOR_DARWIN=1"]
+    cross_file = work / "mesa-panvk-arm64e.cross"
+    cross_file.write_text(
+        "[binaries]\n"
+        f"c = {find('clang')!r}\n"
+        f"cpp = {find('clang++')!r}\n"
+        f"objc = {find('clang')!r}\n"
+        f"ar = {find('ar')!r}\n"
+        f"strip = {find('strip')!r}\n"
+        "pkg-config = '/usr/bin/false'\n"
+        "[host_machine]\n"
+        "system = 'darwin'\n"
+        "cpu_family = 'aarch64'\n"
+        "cpu = 'arm64'\n"
+        "endian = 'little'\n"
+        "[properties]\n"
+        "needs_exe_wrapper = true\n"
+        "[built-in options]\n"
+        + "".join(
+            f"{k} = {cross_flags!r}\n"
+            for k in ("c_args", "cpp_args", "objc_args", "c_link_args", "cpp_link_args", "objc_link_args")
+        )
+    )
+    panvk_dir = work / "build-panvk-arm64e"
+    panvk_env = os.environ.copy()
+    panvk_env["PATH"] = ":".join([
+        str(host_clc / "src/compiler/clc"),
+        str(host_clc / "src/compiler/spirv"),
+        str(host_clc / "src/panfrost/clc"),
+        panvk_env.get("PATH", ""),
+    ])
+    panvk_env.update(CC=find("clang"), CXX=find("clang++"), CFLAGS="", CXXFLAGS="", CPPFLAGS="", LDFLAGS="")
+    run([
+        "meson", "setup", panvk_dir, mesa_src, "--wrap-mode=nodownload", "--cross-file", cross_file,
+        "-Dgallium-drivers=", "-Dvulkan-drivers=panfrost", "-Dplatforms=macos",
+        "-Dmesa-clc=system", "-Dprecomp-compiler=system",
+        "-Dglx=disabled", "-Degl=disabled", "-Dgbm=disabled",
+        "-Dopengl=false", "-Dgles1=disabled", "-Dgles2=disabled",
+        "-Dllvm=disabled", "-Dxmlconfig=disabled", "-Dshader-cache=enabled",
+        "-Dtools=", "-Dbuild-tests=false", "-Dvideo-codecs=", "-Dvulkan-layers=",
+        "-Dlibunwind=disabled", "-Dlmsensors=disabled", "-Dvalgrind=disabled",
+        "-Dexpat=disabled", "-Dzstd=disabled", "-Dbuildtype=release", "-Db_ndebug=true",
+    ], env=panvk_env)
+    run(["ninja", "-C", panvk_dir, "src/panfrost/vulkan/libvulkan_panfrost.dylib"], env=panvk_env)
+    panvk_dylib = panvk_dir / "src/panfrost/vulkan/libvulkan_panfrost.dylib"
+    assert panvk_dylib.is_file()
+    print(f"PASS: built {panvk_dylib} ({panvk_dylib.stat().st_size:,} B)", flush=True)
+
+    # 3. Clone & patch metal2vulkan @ 87a869f and build Rust libadreno_metal_bridge.a
+    print("=== [3/4] Building metal2vulkan 87a869f Rust Bridge (arm64e) ===", flush=True)
+    m2v_src = work / "metal2vulkan"
+    git_fetch_commit(M2V_REPO, M2V_COMMIT, m2v_src)
+    run(["git", "apply", str(mali / "patches/m2v-87a869f-panvk-v11.patch")], cwd=m2v_src)
+
+    # Ensure AdrenoMetal submodule is checked out in framework
+    run(["git", "submodule", "update", "--init", "--depth", "1", "drivers/AdrenoMetal"], cwd=fw)
+    adreno_src = fw / "drivers/AdrenoMetal"
+
+    bridge_dir = work / "bridge-v2"
+    if bridge_dir.exists():
+        shutil.rmtree(bridge_dir)
+    (bridge_dir / "src").mkdir(parents=True)
+    shutil.copyfile(adreno_src / "bridge/NativeMetalBridge.rs", bridge_dir / "src/lib.rs")
+    (bridge_dir / "Cargo.toml").write_text(
+        '[package]\n'
+        'name = "adreno_metal_bridge"\n'
+        'version = "0.1.0"\n'
+        'edition = "2021"\n\n'
+        '[lib]\n'
+        'crate-type = ["staticlib"]\n\n'
+        '[dependencies]\n'
+        f'metal2vulkan = {{ path = {json.dumps(str(m2v_src / "crates/metal2vulkan"))}, features = ["ash"] }}\n'
+        f'metal2vulkan-runtime = {{ path = {json.dumps(str(m2v_src / "crates/metal2vulkan-runtime"))} }}\n\n'
+        '[profile.release]\n'
+        'opt-level = 2\n'
+        'lto = "thin"\n'
+    )
+    rust_env = os.environ.copy()
+    rust_env["SDKROOT"] = sdk
+    run(["cargo", "build", "--release", "--target", "aarch64-apple-darwin"], cwd=bridge_dir, env=rust_env)
+    bridge_a = bridge_dir / "target/aarch64-apple-darwin/release/libadreno_metal_bridge.a"
+    assert bridge_a.is_file()
+    print(f"PASS: built {bridge_a} ({bridge_a.stat().st_size:,} B)", flush=True)
+
+    # 4. Link arm64e NativeAdrenoMetal.bundle + PAC rewrite + 4 KiB codesign + TrustCache v2
+    print("=== [4/4] Linking, PAC-Rewriting & 4K-Signing NativeAdrenoMetal.bundle ===", flush=True)
+    frontend_txt = (adreno_src / "NativeBridgeMetalFrontend.mm").read_text()
+    # Apply memoryless -> private + pread() fallback patches (from build_inproc_bundle.py)
+    old_blk = (
+        ' if(singleSample() && out->samples>1) {\n'
+        '  out->samples=1;\n'
+        '  if(out->type==MTLTextureType2DMultisample)out->type=MTLTextureType2D;\n'
+        '  if(out->type==MTLTextureType2DMultisampleArray)out->type=MTLTextureType2DArray;\n'
+        '  // A preserved attachment may be copied to its resolve target after the pass.\n'
+        '  if((out->options&MTLResourceStorageModeMask)==MTLResourceStorageModeMemoryless)\n'
+        '   out->options=(out->options&~MTLResourceStorageModeMask)|MTLResourceStorageModePrivate;\n'
+        ' }'
+    )
+    new_blk = (
+        ' if(singleSample() && out->samples>1) {\n'
+        '  out->samples=1;\n'
+        '  if(out->type==MTLTextureType2DMultisample)out->type=MTLTextureType2D;\n'
+        '  if(out->type==MTLTextureType2DMultisampleArray)out->type=MTLTextureType2DArray;\n'
+        ' }\n'
+        ' if((out->options&MTLResourceStorageModeMask)==MTLResourceStorageModeMemoryless)\n'
+        '  out->options=(out->options&~MTLResourceStorageModeMask)|MTLResourceStorageModePrivate;'
+    )
+    if old_blk in frontend_txt:
+        frontend_txt = frontend_txt.replace(old_blk, new_blk, 1)
+    frontend_mm = work / "NativeBridgeMetalFrontend_patched.mm"
+    frontend_mm.write_text(frontend_txt)
+    plugin_mm = mali / "userspace/metal-plugin/NativeAdrenoMetalPlugin.mm"
+
+    bundle = out / "NativeAdrenoMetal.bundle"
+    if bundle.exists():
+        shutil.rmtree(bundle)
+    contents = bundle / "Contents"
+    macos_dir = contents / "MacOS"
+    res_dir = contents / "Resources"
+    macos_dir.mkdir(parents=True)
+    res_dir.mkdir(parents=True)
+
+    pac_renames = {
+        "_pthread_create": "_nmb_pac_pthread_create",
+        "__tlv_atexit": "_nmb_pac_tlv_atexit",
+        "_atexit": "_nmb_pac_atexit",
+        "___cxa_atexit": "_nmb_pac_cxa_atexit",
+        "__dyld_register_func_for_add_image": "_nmb_pac_dyld_register_func_for_add_image",
+        "__Unwind_Backtrace": "_nmb_pac_Unwind_Backtrace",
+        "_dlsym": "_nmb_pac_dlsym",
+    }
+    pac_bridge = work / "libadreno_metal_bridge_pac.a"
+    run([objcopy, *[f"--redefine-sym={a}={b}" for a, b in pac_renames.items()], bridge_a, pac_bridge])
+
+    vulkan_inc = mesa_src / "include"
+    boundary_o = work / "RustPacBoundary.o"
+    run([
+        "xcrun", "clang", "-target", "arm64e-apple-macos15.0", "-isysroot", sdk,
+        "-O2", "-g", "-std=c11", "-fstack-protector-strong",
+        f"-I{vulkan_inc}", "-c", adreno_src / "bridge/RustPacBoundary.c", "-o", boundary_o,
+    ])
+
+    exe = macos_dir / "NativeAdrenoMetal"
+    link_map = work / "NativeAdrenoMetal.map"
+    run([
+        "xcrun", "clang++", "-target", "arm64e-apple-macos15.0", "-isysroot", sdk,
+        "-O2", "-DNDEBUG", "-std=gnu++17", "-fobjc-arc", "-fstack-protector-strong",
+        "-Wno-deprecated-declarations", "-Wno-unused-parameter",
+        '-DNATIVE_METAL_BUILD_ID="tb375fc-mali-panvk-inproc-87a869f"',
+        "-bundle",
+        f"-I{adreno_src}", f"-I{adreno_src / 'bridge'}", f"-I{vulkan_inc}",
+        "-x", "objective-c++", plugin_mm, frontend_mm,
+        "-x", "none", boundary_o, pac_bridge,
+        f"-Wl,-map,{link_map}", "-Wl,-dead_strip", "-lobjc",
+        "-framework", "Foundation", "-framework", "Metal", "-framework", "IOSurface",
+        "-framework", "IOKit", "-framework", "CoreFoundation",
+        "-F", f"{sdk}/System/Library/PrivateFrameworks", "-framework", "IOGPU",
+        "-o", exe,
+    ])
+    run([sys.executable, fw / "scripts/rust-pac-rewrite.py", exe, link_map, "libadreno_metal_bridge_pac.a"])
+    run(["strip", "-x", exe])
+
+    panvk_dst = macos_dir / "libvulkan_panfrost.dylib"
+    shutil.copyfile(panvk_dylib, panvk_dst)
+    run(["strip", "-x", panvk_dst])
+    run([sys.executable, fw / "scripts/macho-self-bind-weak-imports.py", panvk_dst])
+    run(["codesign", "--force", "--sign", "-", "--pagesize", "4096", "--identifier", "org.tb375fc.panvk", panvk_dst])
+    run(["codesign", "--verify", "--strict", panvk_dst])
+    panvk_detail = subprocess.run(["codesign", "--display", "--verbose=4", str(panvk_dst)], capture_output=True, text=True, check=True).stderr
+    panvk_cdhash = re.search(r"^CDHash=([a-f0-9]{40})$", panvk_detail, re.M)[1]
+
+    (res_dir / "gpu-build.json").write_text(json.dumps({"runtime": "m2v-87a869f-inproc", "driver": "mesa-panvk-arm64e"}, indent=2) + "\n")
+    (contents / "Info.plist").write_bytes(plistlib.dumps(dict(
+        CFBundleIdentifier="org.blu-sharky.NativeAdrenoMetal",
+        CFBundleExecutable="NativeAdrenoMetal",
+        CFBundlePackageType="BNDL",
+        CFBundleVersion="1",
+        CFBundleShortVersionString="1",
+        NSPrincipalClass="NativeAdrenoMetalDevice",
+        LSMinimumSystemVersion="15.0",
+    ), fmt=plistlib.FMT_XML))
+    run(["codesign", "--force", "--sign", "-", "--pagesize", "4096", "--identifier", "org.blu-sharky.NativeAdrenoMetal", bundle])
+    run(["codesign", "--verify", "--strict", bundle])
+    bundle_detail = subprocess.run(["codesign", "--display", "--verbose=4", str(bundle)], capture_output=True, text=True, check=True).stderr
+    bundle_cdhash = re.search(r"^CDHash=([a-f0-9]{40})$", bundle_detail, re.M)[1]
+
+    write_trustcache_v2([bundle_cdhash, panvk_cdhash], out / "panvk-metal.trustcache.v2")
+    (out / "trust.json").write_text(json.dumps({
+        "bundle_cdhash": bundle_cdhash,
+        "panvk_cdhash": panvk_cdhash,
+        "exe_bytes": exe.stat().st_size,
+        "panvk_bytes": panvk_dst.stat().st_size,
+    }, indent=2) + "\n")
+    print(f"PASS: NativeAdrenoMetal.bundle ({bundle_cdhash}) + libvulkan_panfrost.dylib ({panvk_cdhash})", flush=True)
+
+
+if __name__ == "__main__":
+    main()

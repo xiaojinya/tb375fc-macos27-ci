@@ -29,6 +29,10 @@ on:
         description: "Build tiny arm64e apfs_boot_util bootshim addon + owner TrustCache (~1 min)"
         type: boolean
         default: false
+      run_panvk_bundle:
+        description: "Build arm64e Mesa PanVK v11 + in-process NativeAdrenoMetal.bundle + TrustCache"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -108,9 +112,26 @@ jobs:
           s = s.replace('os_profile = "ipados-27.0.1-24A446"', 'os_profile = "macos-27.3-26C5035r"')
           s = s.replace('"os:configs/ipados.config"', '"os:configs/macos.config"')
           s = s.replace(', "device:patches/xnu-12377/series"', '')
-          s = s.replace('"build-tb375fc-desktop-drivers.py",\n            ', '')
           p.write_text(s)
           PY
+
+          # Replace iPadOS 24A446 desktop driver script with our macOS 27.3 (26C5035r) Wave 2 builder
+          cat > ../device/scripts/build-tb375fc-desktop-drivers.py <<'PYEOF'
+          #!/usr/bin/env python3
+          import os, subprocess, sys
+          from pathlib import Path
+          ws = Path(os.environ["GITHUB_WORKSPACE"])
+          kc = Path(os.environ["TB375FC_KC_PATH"])
+          subprocess.run([
+              sys.executable,
+              str(ws / "project/scripts/macos/build_tb375fc_macos27_desktop.py"),
+              "--tree", str(Path.cwd()),
+              "--mali-panvk", str(ws / "mali-panvk"),
+              "--sdljwk", str(ws / "device"),
+              "--kc", str(kc),
+          ], check=True)
+          PYEOF
+          chmod +x ../device/scripts/build-tb375fc-desktop-drivers.py
 
           # 1. Fix macOS 27.3 arm64e IOBlockStorageDevice vtable PAC ABI:
           #    The kernel uses the iOS triple so TargetConditionals sets TARGET_OS_OSX=0,
@@ -144,12 +165,20 @@ jobs:
           cp ../project/patches/tb375fc-darwin26-spawnattr.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-darwin26-spawnattr.patch
           cp ../project/patches/tb375fc-dyld-pager-16k.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-dyld-pager-16k.patch
           cp ../project/patches/tb375fc-stack-shift.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-stack-shift.patch
+          cp ../mali-panvk/patches/xnu-start-s-ram8g.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-start-s-ram8g.patch
+          cp ../mali-panvk/patches/xnu-vm-kern-kmem-io-512m.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-vm-kern-kmem-io-512m.patch
+          cp ../mali-panvk/patches/xnu-iouserclient-sandbox-grant-all.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-iouserclient-sandbox-grant-all.patch
+          cp ../project/patches/tb375fc-desktop-kern-exec.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-desktop-kern-exec.patch
           echo "../xnu-12377/tb375fc-source-storage-start.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-user-va-47bit.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-lockdown-mode-public.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-darwin26-spawnattr.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-dyld-pager-16k.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-stack-shift.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-start-s-ram8g.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-vm-kern-kmem-io-512m.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-iouserclient-sandbox-grant-all.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-desktop-kern-exec.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
 
           # Add weak defaults for macOS 27.3 exit-trace and ArmCpu idle hooks to Tb375fcStubs.c
           cat >> ../device/package/Tb375fcStubs.c <<'EOF'
@@ -208,7 +237,7 @@ jobs:
           CONFIG_XNU_NATIVE_PAN=y
           CONFIG_XNU_ARMVIRT_PLATFORM=n
           CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
-          CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/tb375fc-stubs/libTb375fcStubs.a -Wl,-force_load,{tree}/build/tb375fc-storage/libTb375fcStorage.a"
+          CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/tb375fc-stubs/libTb375fcStubs.a -Wl,-force_load,{tree}/build/tb375fc-storage/libTb375fcStorage.a -Wl,-force_load,{tree}/build/tb375fc-desktop/libTb375fcDesktop.a"
           EOF
 
           # Fix ArmCpu weak_import hooks so static arm64e RELEASE/DEVELOPMENT kernel linking succeeds
@@ -245,11 +274,20 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          KC_PATH=$(./unixnu ipsw --os macos-27 KernelCache | tail -n 1)
+          test -f "$KC_PATH"
+          export TB375FC_KC_PATH="$KC_PATH"
+          echo "Using decompressed 26C5035r kernelcache: $TB375FC_KC_PATH"
           EXTRA_ARGS=""
           if [ "${{ inputs.skip_prelink }}" = "true" ]; then
             EXTRA_ARGS="--skip-prelink"
           fi
           ./unixnu build --os macos-27 $EXTRA_ARGS kernel
+          if [ "${{ inputs.skip_prelink }}" != "true" ]; then
+            KFILE=$(find out -type f -name 'kernel.macho' -print -quit)
+            test -f "$KFILE"
+            python3 ../project/scripts/macos/build_tb375fc_macos27_desktop.py --sync-pac "$KFILE"
+          fi
 
       - name: Seal macOS 27.3 kernel with recipient public certificate
         run: |
@@ -440,5 +478,63 @@ jobs:
             ${{ runner.temp }}/bootshim-out/kernel.macho.gpuaddon
             ${{ runner.temp }}/bootshim-out/bootshim.trustcache.v2
             ${{ runner.temp }}/bootshim-out/bootshim.json
+          if-no-files-found: error
+          retention-days: 7
+
+  build-panvk-metal-bundle:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_panvk_bundle == true }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Check out project repository
+        uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+
+      - name: Check out pinned UniXNU framework
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ env.UNIXNU_REV }}
+          path: framework
+          persist-credentials: false
+
+      - name: Check out liimagination feat/mali-panvk-m2v2
+        uses: actions/checkout@v4
+        with:
+          repository: liimagination/UniXNU-tb375fc
+          ref: ${{ env.MALI_PANVK_REV }}
+          path: mali-panvk
+          persist-credentials: false
+
+      - name: Install build tools (Meson, Ninja, LLVM, SPIR-V, Rust)
+        run: |
+          set -euo pipefail
+          XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "DEVELOPER_DIR=${XCODE_APP}/Contents/Developer" >> "$GITHUB_ENV"
+          brew install llvm meson ninja glslang spirv-tools spirv-llvm-translator pkg-config
+          python3 -m pip install --break-system-packages mako pyyaml
+          rustup target add aarch64-apple-darwin
+
+      - name: Build arm64e Mesa PanVK v11 + NativeAdrenoMetal.bundle + TrustCache
+        run: |
+          set -euo pipefail
+          python3 project/scripts/macos/build_tb375fc_panvk_metal.py \
+            --framework framework \
+            --mali-panvk mali-panvk \
+            --work "$RUNNER_TEMP/panvk-work" \
+            --out "$RUNNER_TEMP/panvk-out"
+          ls -la "$RUNNER_TEMP/panvk-out/"
+          ls -lh "$RUNNER_TEMP/panvk-out/NativeAdrenoMetal.bundle/Contents/MacOS/"
+
+      - name: Upload arm64e NativeAdrenoMetal.bundle + PanVK v11 + TrustCache
+        uses: actions/upload-artifact@v4
+        with:
+          name: tb375fc-macos27-panvk-metal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/panvk-out/NativeAdrenoMetal.bundle
+            ${{ runner.temp }}/panvk-out/panvk-metal.trustcache.v2
+            ${{ runner.temp }}/panvk-out/trust.json
           if-no-files-found: error
           retention-days: 7

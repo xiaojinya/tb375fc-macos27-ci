@@ -1,0 +1,82 @@
+TB375FC macOS 27.3 desktop late-init hook in kern_exec.c:
+1. Starts Tb375fcDummyEth (en0 -> IONetworkingFamily -> IOTimeSyncClockManager -> WindowServer),
+   Tb375fcMaliDriver (mali=4 -> GPUEB + Mali-G615 CSF v2.5 MCU + Tb375fcMali IOUserClient),
+   and NativeLegacyDisplay (offline-legacy-register=1 -> IOMobileFramebufferLegacy).
+2. Creates /private/var/db/timezone/tz, icutz, log, run, tmp and writes pre-launchd disabled.plist
+   to prevent noisy crash-looping background daemons from starving CPU/vnodes.
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9429,6 +9429,63 @@
+ 	if (!error) native_owner_macos_cryptex_view(p, scratch);
+ 	if (!error) native_owner_macos_gpu_addon(p, scratch);
+ 	if (!error) native_owner_macos_boot_shims(p, scratch);
++	if (!error) {
++		extern void tb375fc_dummy_eth_probe(void);
++		extern void tb375fc_mali_probe(void);
++		extern void native_legacy_display_probe(void);
++		tb375fc_dummy_eth_probe();
++		tb375fc_mali_probe();
++		native_legacy_display_probe();
++	}
++	if (!error) (void)native_gpu_addon_parents(p, scratch, "/private/var/db/timezone/tz/");
++	if (!error) (void)native_gpu_addon_parents(p, scratch, "/private/var/db/icutz/");
++	if (!error) (void)native_gpu_addon_parents(p, scratch, "/private/var/log/");
++	if (!error) (void)native_gpu_addon_parents(p, scratch, "/private/var/run/");
++	if (!error) (void)native_gpu_addon_parents(p, scratch, "/private/var/tmp/");
++	if (!error) {
++		static const char wd_plist[] =
++		    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++		    "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
++		    "<plist version=\"1.0\"><dict>"
++		    "<key>com.apple.watchdogd</key><true/>"
++		    "<key>com.apple.fairplayd</key><true/>"
++		    "<key>com.apple.fairplayd.A2</key><true/>"
++		    "<key>com.apple.fairplayd.H2</key><true/>"
++		    "<key>com.apple.accessoryupdaterd</key><true/>"
++		    "<key>com.apple.identityservicesd</key><true/>"
++		    "<key>com.apple.CommCenter</key><true/>"
++		    "<key>com.apple.metadata.mds</key><true/>"
++		    "<key>com.apple.metadata.mds.index</key><true/>"
++		    "<key>com.apple.metadata.mds.scan</key><true/>"
++		    "<key>com.apple.mobileassetd</key><true/>"
++		    "<key>com.apple.cloudd</key><true/>"
++		    "<key>com.apple.appstored</key><true/>"
++		    "<key>com.apple.backupd</key><true/>"
++		    "<key>com.apple.backupd-helper</key><true/>"
++		    "<key>com.apple.softwareupdated</key><true/>"
++		    "<key>com.apple.triald.system</key><true/>"
++		    "<key>com.apple.searchpartyd</key><true/>"
++		    "<key>com.apple.biomed</key><true/>"
++		    "<key>com.apple.aned</key><true/>"
++		    "<key>com.apple.aneuserd</key><true/>"
++		    "<key>com.apple.audio.audiomxd</key><true/>"
++		    "<key>com.apple.audio.coreaudiod</key><true/>"
++		    "<key>com.apple.tailspind</key><true/>"
++		    "<key>com.apple.ReportCrash.Root</key><true/>"
++		    "<key>com.apple.ReportCrash</key><true/>"
++		    "<key>com.apple.ReportCrashService</key><true/>"
++		    "<key>com.apple.SubmitDiagInfo</key><true/>"
++		    "<key>com.apple.osanalyticshelper</key><true/>"
++		    "<key>com.apple.spindump</key><true/>"
++		    "<key>com.apple.systemstats.analysis</key><true/>"
++		    "<key>com.apple.symptomsd-diag</key><true/>"
++		    "<key>com.apple.analyticsd</key><true/>"
++		    "<key>com.apple.coreduetd</key><true/>"
++		    "<key>com.apple.PerfPowerServices</key><true/>"
++		    "<key>com.apple.findmybeaconingd</key><true/>"
++		    "</dict></plist>\n";
++		(void)native_gpu_addon_parents(p, scratch, "/private/var/db/com.apple.xpc.launchd/disabled.plist");
++		vnode_t dvp = NULLVP;
++		vfs_context_t wctx = vfs_context_current();
++		if (vnode_open("/private/var/db/com.apple.xpc.launchd/disabled.plist",
++		    O_CREAT | O_WRONLY | O_TRUNC, 0644, 0, &dvp, wctx) == 0 && dvp != NULLVP) {
++			int resid = 0;
++			(void)vn_rdwr(UIO_WRITE, dvp, __DECONST(caddr_t, wd_plist),
++			    (int)(sizeof(wd_plist) - 1), 0, UIO_SYSSPACE, IO_UNIT,
++			    vfs_context_ucred(wctx), &resid, p);
++			vnode_close(dvp, FWRITE, wctx);
++		}
++	}
+ done:
+ 	if (data_root) vnode_put(data_root);
+ 	native_owner_data_status = error;

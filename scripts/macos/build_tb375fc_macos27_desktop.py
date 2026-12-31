@@ -1,0 +1,626 @@
+#!/usr/bin/env python3
+"""Build TB375FC macOS 27.3 (26C5035r, arm64e) Desktop Kernel Drivers:
+  - NativeLegacyDisplay (IOMobileFramebufferLegacy 484-slot 26C5035r ABI + PAC + 120Hz)
+  - NativeGOPPresenter + LegacyDisplayGlue26C5035r
+  - Tb375fcMaliDriver (Mali-G615 MC5 CSF v11 + GPUEB 1206 MHz + CPUHW)
+  - Tb375fcDummyEth (virtual en0 IOEthernetController + IONetworkingFamily bindings)
+  - Tb375fcPower (MT6375 charger aicr=2500 + MM8013 battery IOPMPowerSource)
+
+Also supports `--sync-pac <prelinked.macho>` to sync Tb375fcDummyEth's 400 vtable
+PAC discriminators against IOEthernetController after XnuPrelink finishes.
+"""
+import argparse
+import importlib.util
+import json
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+# Slots 318/320/361/362 are declared pure-virtual on IOMobileFramebuffer (base of
+# IOMobileFramebufferLegacy); callers sign blraa with IOMobileFramebuffer's PAC
+# discriminators, NOT IOMobileFramebufferLegacy's ___cxa_pure_virtual!
+IOMFB_BASE_PAC_FIXES = {
+    318: (0xD5CF, 0xB486),
+    320: (0x7DC3, 0xBD70),
+    361: (0xF329, 0x358B),
+    362: (0xCD03, 0xE1AF),
+}
+
+# Verified 26C5035r IOMobileFramebufferLegacy vtable named slots (484 total)
+NAMED_LEGACY_SLOTS = {
+    290: ("isMainDisplay", "bool isMainDisplay()"),
+    294: ("getDotPitch", "IOReturn getDotPitch(uint32_t *pitch)"),
+    318: ("opaque318", "__attribute__((noreturn)) void opaque318() = 0"),
+    320: ("supportedFrameInfo", "IOReturn supportedFrameInfo(uint32_t, uint32_t *count, char *key, uint32_t *mask) = 0"),
+    361: ("opaque361", "__attribute__((noreturn)) void opaque361() = 0"),
+    362: ("opaque362", "__attribute__((noreturn)) void opaque362() = 0"),
+    365: ("getDisplayDimensions", "void getDisplayDimensions(uint32_t *width, uint32_t *height)"),
+    409: ("startHardware", "bool startHardware()"),
+    411: ("kickSwapQueue", "void kickSwapQueue()"),
+    416: ("completeCurrentSwap", "void completeCurrentSwap()"),
+    417: ("validateSwap", "bool validateSwap(const OriginalLegacySwapRequest *request)"),
+    423: ("getRefreshAttributes", "bool getRefreshAttributes(uint64_t *words, bool fixed)"),
+    428: ("opaque428", "__attribute__((noreturn)) void opaque428() = 0"),
+    429: ("opaque429", "__attribute__((noreturn)) void opaque429() = 0"),
+    462: ("collectCompletionReports", "IOReturn collectCompletionReports(uint32_t, void *, uint32_t *count, uint32_t) = 0"),
+    463: ("opaque463", "__attribute__((noreturn)) void opaque463() = 0"),
+    470: ("cancelSwapsAfterTimeout", "bool cancelSwapsAfterTimeout() = 0"),
+    479: ("applyStateRequest", "IOReturn applyStateRequest(const OriginalLegacyStateRequest *request, bool immediate)"),
+}
+
+# Verified 26C5035r mangled symbols for IOSurface / IOMFB helper trampolines
+LEGACY_HELPER_SYMS = {
+    "_native_legacy_iosurface_create": "__ZN13IOSurfaceRoot13createSurfaceEP4taskP12OSDictionary",
+    "_native_legacy_set_refresh_properties": "__ZN25IOMobileFramebufferLegacy27setDisplayRefreshPropertiesEv",
+    "_native_legacy_surface_allocation": "__ZNK9IOSurface12getAllocSizeEv",
+    "_native_legacy_surface_descriptor": "__ZNK9IOSurface19getMemoryDescriptorEv",
+    "_native_legacy_surface_format": "__ZNK9IOSurface14getPixelFormatEv",
+    "_native_legacy_surface_height": "__ZNK9IOSurface9getHeightEv",
+    "_native_legacy_surface_planes": "__ZNK9IOSurface13getPlaneCountEv",
+    "_native_legacy_surface_stride": "__ZNK9IOSurface14getBytesPerRowEv",
+    "_native_legacy_surface_width": "__ZNK9IOSurface8getWidthEv",
+    "_native_legacy_vsync_notify": "__ZN25IOMobileFramebufferLegacy26swap_notify_dispatch_gatedEyyy",
+    "_native_legacy_hotplug_notify": "__ZN25IOMobileFramebufferLegacy14hotPlug_notifyEy",
+}
+
+LEGACY_MANGLED_OVERRIDES = {
+    290: "__ZN25IOMobileFramebufferLegacy13isMainDisplayEv",
+    294: "__ZN25IOMobileFramebufferLegacy11getDotPitchEPj",
+    365: "__ZN25IOMobileFramebufferLegacy20getDisplayDimensionsEPjS0_",
+    409: "__ZN25IOMobileFramebufferLegacy13startHardwareEv",
+    411: "__ZN25IOMobileFramebufferLegacy13kickSwapQueueEv",
+    416: "__ZN25IOMobileFramebufferLegacy19completeCurrentSwapEv",
+    417: "__ZN25IOMobileFramebufferLegacy12validateSwapEPK25OriginalLegacySwapRequest",
+    423: "__ZN25IOMobileFramebufferLegacy20getRefreshAttributesEPyb",
+    479: "__ZN25IOMobileFramebufferLegacy17applyStateRequestEPK26OriginalLegacyStateRequestb",
+}
+
+IOSERVICE_BASE_OVERRIDES = [
+    (22, "__ZN25IOMobileFramebufferLegacy4freeEv"),
+    (77, "__ZN25IOMobileFramebufferLegacy4initEP12OSDictionary"),
+    (112, "__ZN25IOMobileFramebufferLegacy13setPropertiesEP8OSObject"),
+    (190, "__ZN25IOMobileFramebufferLegacy5startEP9IOService"),
+    (191, "__ZN25IOMobileFramebufferLegacy4stopEP9IOService"),
+    (245, "__ZN25IOMobileFramebufferLegacy13newUserClientEP4taskPvjPP12IOUserClient"),
+    (259, "__ZN25IOMobileFramebufferLegacy13setPowerStateEmP9IOService"),
+]
+
+
+def parse_kc_macho(raw: bytes):
+    """Parse arm64e Mach-O fileset kernelcache segments and chained-fixup vtable entries."""
+    ncmds = struct.unpack_from("<I", raw, 16)[0]
+    off = 32
+    segs = []
+    entries = []
+    for _ in range(ncmds):
+        cmd, sz = struct.unpack_from("<II", raw, off)
+        if cmd == 0x19:  # LC_SEGMENT_64
+            _, vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<16sQQQQ", raw, off + 8)
+            if filesize:
+                segs.append((vmaddr, vmsize, fileoff, filesize))
+        elif cmd == 0x80000035:  # LC_FILESET_ENTRY
+            vmaddr, fileoff, stroff = struct.unpack_from("<QQI", raw, off + 8)
+            end = raw.index(b"\0", off + stroff)
+            eid = raw[off + stroff : end].decode("latin1")
+            entries.append((eid, vmaddr, fileoff))
+        off += sz
+    base_va = min(s[0] for s in segs)
+
+    def va_to_off(va: int) -> int:
+        for vmaddr, _vmsize, fileoff, filesize in segs:
+            if vmaddr <= va < vmaddr + filesize:
+                return fileoff + (va - vmaddr)
+        raise ValueError(f"VA {va:#x} not mapped in kernelcache")
+
+    def read_symtab(entry_off: int) -> dict[str, int]:
+        e_ncmds = struct.unpack_from("<I", raw, entry_off + 16)[0]
+        cur = entry_off + 32
+        out = {}
+        for _ in range(e_ncmds):
+            c, s = struct.unpack_from("<II", raw, cur)
+            if c == 2:  # LC_SYMTAB
+                symoff, nsyms, stroff, _ = struct.unpack_from("<4I", raw, cur + 8)
+                for i in range(nsyms):
+                    strx, ntype, _, _, nval = struct.unpack_from("<IBBHQ", raw, symoff + 16 * i)
+                    if nval and (ntype & 0x0E) == 0x0E:
+                        end = raw.index(b"\0", stroff + strx)
+                        name = raw[stroff + strx : end].decode("latin1")
+                        out[name] = nval
+                break
+            cur += s
+        return out
+
+    all_syms: dict[str, int] = {}
+    by_mod: dict[str, dict[str, int]] = {}
+    for eid, _va, eoff in entries:
+        ms = read_symtab(eoff)
+        by_mod[eid] = ms
+        all_syms.update(ms)
+    return base_va, va_to_off, all_syms, by_mod
+
+
+def read_vtable_slots(raw: bytes, base_va: int, va_to_off, vptr: int, nslots: int):
+    """Return list of (target_va, key, div, addr_div) for arm64e kernelcache chained pointers."""
+    slots = []
+    for i in range(nslots):
+        w, = struct.unpack_from("<Q", raw, va_to_off(vptr + i * 8))
+        key = (w >> 49) & 3
+        addr_div = (w >> 48) & 1
+        div = (w >> 32) & 0xFFFF
+        target = base_va + (w & 0x3FFFFFFF)
+        slots.append((target, key, div, addr_div))
+    return slots
+
+
+def generate_legacy_abi_and_bindings(
+    kc_raw: bytes, slide: int, out_dir: Path
+) -> tuple[Path, Path, Path, list[tuple[int, int, int, int]]]:
+    base_va, va_to_off, all_syms, _ = parse_kc_macho(kc_raw)
+    vtv_va = all_syms["__ZTV25IOMobileFramebufferLegacy"]
+    mvtv_va = all_syms["__ZTVN25IOMobileFramebufferLegacy9MetaClassE"]
+    vptr = vtv_va + 16
+    nslots = (mvtv_va - vptr) // 8
+    assert nslots == 484, f"Expected 484 IOMobileFramebufferLegacy slots in 26C5035r, got {nslots}"
+    slots = read_vtable_slots(kc_raw, base_va, va_to_off, vptr, nslots)
+
+    # 1. Generate OriginalLegacyFramebufferABI.h (26C5035r exact offsets & 484-slot vtable)
+    hdr_lines = [
+        "// Auto-generated for macOS 27.3 (26C5035r) IOMobileFramebufferLegacy (484 slots, size 0x23a0)",
+        "#pragma once",
+        "#include <IOKit/IOService.h>",
+        "#include <IOKit/IOUserClient.h>",
+        "#include <string.h>",
+        "",
+        "struct OriginalLegacySwapRequest;",
+        "struct OriginalLegacyStateRequest {",
+        "    uint32_t skipFirst;",
+        "    uint32_t firstValue;",
+        "    uint32_t skipPowered;",
+        "    uint32_t poweredValue;",
+        "    uint8_t  forceNotify;",
+        "    uint8_t  reserved[3];",
+        "};",
+        "static_assert(sizeof(OriginalLegacyStateRequest) == 20, \"26C5035r state request size\");",
+        "",
+        "static constexpr unsigned kLegacyCurrentSwap    = 0x2000;",
+        "static constexpr unsigned kLegacyPendingHead    = 0x2008;",
+        "static constexpr unsigned kLegacyPendingTail    = 0x2010;",
+        "static constexpr unsigned kLegacyVsyncClients   = 0x2078;",
+        "static constexpr unsigned kLegacySurfaceRoot    = 0x2100;",
+        "static constexpr unsigned kLegacyDefaultSurface = 0x2118;",
+        "static constexpr unsigned kLegacyDisplayWidth   = 0x21b0;",
+        "static constexpr unsigned kLegacyDisplayHeight  = 0x21b4;",
+        "",
+        "#define NATIVE_LEGACY_DEFAULT_SURFACE 1",
+        "#define NATIVE_LEGACY_CANCEL_SWAPS 1",
+        "extern \"C\" OSObject *native_legacy_create_default_surface(void *surface_root, uint32_t width, uint32_t height);",
+        "",
+        "static constexpr unsigned kRequestRect0      = 0x11;",
+        "static constexpr unsigned kRequestRect1      = 0x51;",
+        "static constexpr unsigned kRequestId         = 0x474;",
+        "static constexpr unsigned kRequestMasks      = 0x478;",
+        "static constexpr unsigned kRequestOptions    = 0x484;",
+        "static constexpr unsigned kRequestDims       = 0x490;",
+        "static constexpr unsigned kRequestSurfaces   = 0xd08;",
+        "static constexpr unsigned kRequestQueueNext  = 0xfc8;",
+        "static constexpr unsigned kRequestQueuePrev  = 0xfd0;",
+        "",
+        "class IOMobileFramebufferLegacy : public IOService {",
+        "    OSDeclareAbstractStructors(IOMobileFramebufferLegacy)",
+        "    unsigned char originalPrivate[0x23a0 - sizeof(IOService)];",
+        "protected:",
+        "    void installBootDimensions(uint32_t width, uint32_t height) {",
+        "        unsigned char *self = reinterpret_cast<unsigned char *>(this);",
+        "        memcpy(self + kLegacyDisplayWidth, &width, sizeof(width));",
+        "        memcpy(self + kLegacyDisplayHeight, &height, sizeof(height));",
+        "    }",
+        "    bool installDefaultSurface(uint32_t width, uint32_t height) {",
+        "        unsigned char *self = reinterpret_cast<unsigned char *>(this);",
+        "        void *root = nullptr;",
+        "        memcpy(&root, self + kLegacySurfaceRoot, sizeof(root));",
+        "        OSObject *surface = native_legacy_create_default_surface(root, width, height);",
+        "        if (!surface) return false;",
+        "        OSObject *prev = nullptr;",
+        "        memcpy(&prev, self + kLegacyDefaultSurface, sizeof(prev));",
+        "        memcpy(self + kLegacyDefaultSurface, &surface, sizeof(surface));",
+        "        if (prev) prev->release();",
+        "        return true;",
+        "    }",
+        "    const OriginalLegacySwapRequest *pendingSwapRequest() const {",
+        "        const OriginalLegacySwapRequest *head = nullptr;",
+        "        memcpy(&head, reinterpret_cast<const unsigned char *>(this) + kLegacyPendingHead, sizeof(head));",
+        "        return head;",
+        "    }",
+        "    bool activateOnlyPendingSwap(const OriginalLegacySwapRequest *request) {",
+        "        if (!request) return false;",
+        "        unsigned char *self = reinterpret_cast<unsigned char *>(this);",
+        "        const OriginalLegacySwapRequest *cur = nullptr, *head = nullptr;",
+        "        memcpy(&cur, self + kLegacyCurrentSwap, sizeof(cur));",
+        "        memcpy(&head, self + kLegacyPendingHead, sizeof(head));",
+        "        if (cur != nullptr || head != request) return false;",
+        "        unsigned char *reqBytes = const_cast<unsigned char *>(reinterpret_cast<const unsigned char *>(request));",
+        "        OriginalLegacySwapRequest *next = nullptr;",
+        "        OriginalLegacySwapRequest **prev = nullptr;",
+        "        memcpy(&next, reqBytes + kRequestQueueNext, sizeof(next));",
+        "        memcpy(&prev, reqBytes + kRequestQueuePrev, sizeof(prev));",
+        "        OriginalLegacySwapRequest **headSlot = reinterpret_cast<OriginalLegacySwapRequest **>(self + kLegacyPendingHead);",
+        "        if (prev != headSlot) return false;",
+        "        if (next) {",
+        "            unsigned char *nextBytes = reinterpret_cast<unsigned char *>(next);",
+        "            memcpy(nextBytes + kRequestQueuePrev, &prev, sizeof(prev));",
+        "        } else {",
+        "            memcpy(self + kLegacyPendingTail, &prev, sizeof(prev));",
+        "        }",
+        "        *prev = next;",
+        "        void *zero = nullptr;",
+        "        memcpy(reqBytes + kRequestQueueNext, &zero, sizeof(zero));",
+        "        memcpy(reqBytes + kRequestQueuePrev, &zero, sizeof(zero));",
+        "        memcpy(self + kLegacyCurrentSwap, &request, sizeof(request));",
+        "        return true;",
+        "    }",
+        "public:",
+        "    void free() override;",
+        "    bool init(OSDictionary *dictionary = nullptr) override;",
+        "    IOReturn setProperties(OSObject *properties) override;",
+        "    void systemWillShutdown(IOOptionBits specifier) override;",
+        "    IOService *probe(IOService *provider, SInt32 *score) override;",
+        "    bool start(IOService *provider) override;",
+        "    void stop(IOService *provider) override;",
+        "    IOWorkLoop *getWorkLoop() const override;",
+        "    IOReturn newUserClient(task_t task, void *security, UInt32 type, IOUserClient **client) override;",
+        "    IOReturn setPowerState(unsigned long ordinal, IOService *device) override;",
+    ]
+    # IOService has 272 virtual slots on macOS 27.3 (slots 0..271); IOMobileFramebufferLegacy adds 272..483
+    for idx in range(272, nslots):
+        if idx in NAMED_LEGACY_SLOTS:
+            hdr_lines.append(f"    virtual {NAMED_LEGACY_SLOTS[idx][1]};")
+        else:
+            hdr_lines.append(f"    virtual void opaque{idx}();")
+    hdr_lines.append("};")
+    hdr_lines.append("static_assert(sizeof(IOMobileFramebufferLegacy) == 0x23a0, \"26C5035r IOMobileFramebufferLegacy size\");")
+    hdr_lines.append("#define NATIVE_LEGACY_LEAVES(M) M(318) M(361) M(362) M(428) M(429) M(463)")
+    hdr_path = out_dir / "OriginalLegacyFramebufferABI.h"
+    hdr_path.write_text("\n".join(hdr_lines) + "\n")
+
+    # 2. Generate gop-26C5035r-bindings.S & gop-26C5035r-abs.S
+    bind_lines = [".text", ".p2align 2"]
+    abs_lines = []
+
+    def emit_trampoline(sym: str, target_va: int):
+        abs_lines.append(f".globl {sym}.original")
+        abs_lines.append(f".set {sym}.original, {target_va + slide:#x}")
+        bind_lines.append(f".globl {sym}")
+        bind_lines.append(f"{sym}:")
+        bind_lines.append("    bti c")
+        bind_lines.append(f"    b {sym}.original")
+        bind_lines.append(".p2align 2")
+
+    # MetaClass & constructors
+    for sym in (
+        "__ZN25IOMobileFramebufferLegacy10gMetaClassE",
+        "__ZN25IOMobileFramebufferLegacy9metaClassE",
+        "__ZN25IOMobileFramebufferLegacy10superClassE",
+        "__ZTV25IOMobileFramebufferLegacy",
+    ):
+        if sym in all_syms:
+            abs_lines.append(f".globl {sym}")
+            abs_lines.append(f".set {sym}, {all_syms[sym] + slide:#x}")
+    for sym in (
+        "__ZN25IOMobileFramebufferLegacyC2EPK11OSMetaClass",
+        "__ZN25IOMobileFramebufferLegacyD2Ev",
+        "__ZN25IOMobileFramebufferLegacy4freeEv",
+        "__ZN25IOMobileFramebufferLegacy4initEP12OSDictionary",
+        "__ZN25IOMobileFramebufferLegacy13setPropertiesEP8OSObject",
+        "__ZN25IOMobileFramebufferLegacy18systemWillShutdownEj",
+        "__ZN25IOMobileFramebufferLegacy5probeEP9IOServicePi",
+        "__ZN25IOMobileFramebufferLegacy5startEP9IOService",
+        "__ZN25IOMobileFramebufferLegacy4stopEP9IOService",
+        "__ZNK25IOMobileFramebufferLegacy11getWorkLoopEv",
+        "__ZN25IOMobileFramebufferLegacy13newUserClientEP4taskPvjPP12IOUserClient",
+        "__ZN25IOMobileFramebufferLegacy13setPowerStateEmP9IOService",
+    ):
+        if sym in all_syms:
+            emit_trampoline(sym, all_syms[sym])
+
+    # Non-pure virtual methods 272..483
+    pure_set = {318, 320, 361, 362, 428, 429, 462, 463, 470}
+    for idx in range(272, nslots):
+        if idx in pure_set:
+            continue
+        target_va = slots[idx][0]
+        sym = LEGACY_MANGLED_OVERRIDES.get(idx, f"__ZN25IOMobileFramebufferLegacy9opaque{idx}Ev")
+        emit_trampoline(sym, target_va)
+
+    # 11 IOSurface / IOMFB helper trampolines
+    for alias, real_sym in LEGACY_HELPER_SYMS.items():
+        assert real_sym in all_syms, f"Missing {real_sym} in kernelcache!"
+        emit_trampoline(alias, all_syms[real_sym])
+
+    bind_s = out_dir / "gop-26C5035r-bindings.S"
+    abs_s = out_dir / "gop-26C5035r-abs.S"
+    bind_s.write_text("\n".join(bind_lines) + "\n")
+    abs_s.write_text("\n".join(abs_lines) + "\n")
+    print(f"Generated 26C5035r Legacy ABI ({nslots} slots) + {len(LEGACY_HELPER_SYMS)} helper trampolines")
+    return hdr_path, bind_s, abs_s, slots
+
+
+def align_object_pac(obj_path: Path, vt_sym: str, slots: list[tuple[int, int, int, int]], base_fixes: dict[int, tuple[int, int]]) -> Path:
+    """Align arm64e Mach-O .o vtable PAC diversities + blraa/braa callsites to 26C5035r ABI."""
+    buf = bytearray(obj_path.read_bytes())
+    ncmds = struct.unpack_from("<I", buf, 16)[0]
+    off = 32
+    commands = []
+    for _ in range(ncmds):
+        k, sz = struct.unpack_from("<II", buf, off)
+        commands.append((k, off, sz))
+        off += sz
+
+    (symtab_off,) = [o for k, o, _ in commands if k == 2]
+    symoff, symcount, stroff, _ = struct.unpack_from("<4I", buf, symtab_off + 8)
+    vt_va = None
+    for i in range(symcount):
+        strx, _, _, _, va = struct.unpack_from("<IBBHQ", buf, symoff + 16 * i)
+        at = stroff + strx
+        name = buf[at : buf.index(b"\0", at)].decode("latin1")
+        if name == vt_sym:
+            vt_va = va
+            break
+    assert vt_va is not None, f"Symbol {vt_sym} not found in {obj_path}"
+
+    sec_va = sec_fo = text_va = text_sz = text_fo = None
+    for k, o, _ in commands:
+        if k == 0x19:
+            nsects = struct.unpack_from("<I", buf, o + 64)[0]
+            for i in range(nsects):
+                at = o + 72 + i * 80
+                sname = buf[at : at + 16].split(b"\x00", 1)[0].decode("latin1")
+                sva, ssz, sfo = struct.unpack_from("<QQI", buf, at + 32)
+                if sname == "__text":
+                    text_va, text_sz, text_fo = sva, ssz, sfo
+                if sva <= vt_va < sva + ssz:
+                    sec_va, sec_fo = sva, sfo
+    assert sec_fo is not None
+
+    div_remap: dict[int, int] = {}
+    patched_vt = 0
+    for idx, (_tva, key_i, div_i, addr_i) in enumerate(slots):
+        q_fo = sec_fo + (vt_va + 16 + idx * 8 - sec_va)
+        raw_q = struct.unpack_from("<Q", buf, q_fo)[0]
+        clang_div = (raw_q >> 32) & 0xFFFF
+        eff_div = base_fixes[idx][1] if idx in base_fixes else div_i
+        exact_q = (1 << 63) | (key_i << 49) | (addr_i << 48) | (eff_div << 32)
+        if raw_q != exact_q:
+            if idx in (294, 365, 411, 416, 423, 479) and clang_div != eff_div:
+                div_remap[clang_div] = eff_div
+            struct.pack_into("<Q", buf, q_fo, exact_q)
+            patched_vt += 1
+
+    patched_cs = 0
+    if text_fo is not None and div_remap:
+        for p in range(0, text_sz - 4, 4):
+            fo = text_fo + p
+            insn, nxt = struct.unpack_from("<II", buf, fo)
+            if (insn & 0xFFE0001E) == 0xF2E00010:
+                rd = insn & 0x1F
+                imm16 = (insn >> 5) & 0xFFFF
+                if (nxt & 0xFFDFFC00) == 0xD71F0800 and (nxt & 0x1F) == rd and imm16 in div_remap:
+                    struct.pack_into("<I", buf, fo, (insn & ~(0xFFFF << 5)) | (div_remap[imm16] << 5))
+                    patched_cs += 1
+
+    out_path = obj_path.with_suffix(".pac.o")
+    out_path.write_bytes(bytes(buf))
+    print(f"PAC-ALIGN {obj_path.name} ({vt_sym}): {len(slots)} slots, vt_patched={patched_vt}, callsite_patched={patched_cs}")
+    return out_path
+
+
+def make_late(objcopy: str, obj_path: Path, src_name: str) -> Path:
+    late = obj_path.with_suffix(".late.o")
+    subprocess.run(
+        [
+            objcopy,
+            "--remove-section=__DATA,__mod_init_func",
+            f"--globalize-symbol=__GLOBAL__sub_I_{src_name}",
+            str(obj_path),
+            str(late),
+        ],
+        check=True,
+    )
+    return late
+
+
+def compile_from_recipe(rec: dict, src: Path, obj: Path, extra_flags: list[str]):
+    cmd = []
+    args = rec["arguments"]
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == rec["file"]:
+            cmd.append(str(src))
+        elif tok == "-o":
+            cmd.extend(["-o", str(obj)])
+            i += 1
+        elif tok in ("-MF", "-MT", "-MQ", "-MJ"):
+            i += 1
+        elif tok in ("-MD", "-MMD", "-MP"):
+            pass
+        elif tok == "-Xclang" and i + 1 < len(args) and args[i + 1].startswith("-W"):
+            i += 1
+        elif not tok.startswith("-W"):
+            cmd.append(tok)
+        i += 1
+    cmd.extend(["-Wno-unused-parameter", "-Wno-error", *extra_flags])
+    res = subprocess.run(cmd, cwd=rec["directory"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if res.returncode != 0:
+        raise SystemExit(f"Compile FAILED for {src.name}:\n{res.stdout[-6000:]}")
+    print(f"Compiled {obj.name} ({obj.stat().st_size:,} B)")
+
+
+def sync_eth_pac_in_prelinked(board_path: Path):
+    """Sync all 400 PAC vtable discriminators of __ZTV15Tb375fcDummyEth with __ZTV20IOEthernetController."""
+    raw = bytearray(board_path.read_bytes())
+    base_va, va_to_off, all_syms, _ = parse_kc_macho(bytes(raw))
+    eth_vptr = all_syms["__ZTV15Tb375fcDummyEth"] + 16
+    base_vptr = all_syms["__ZTV20IOEthernetController"] + 16
+    patched = 0
+    for idx in range(400):
+        eo = va_to_off(eth_vptr + idx * 8)
+        bo = va_to_off(base_vptr + idx * 8)
+        ew, = struct.unpack_from("<Q", raw, eo)
+        bw, = struct.unpack_from("<Q", raw, bo)
+        ediv = (ew >> 32) & 0xFFFF
+        bdiv = (bw >> 32) & 0xFFFF
+        if ediv != bdiv:
+            struct.pack_into("<Q", raw, eo, (ew & ~(0xFFFF << 32)) | (bdiv << 32))
+            patched += 1
+    if patched:
+        board_path.write_bytes(bytes(raw))
+    print(f"Synced __ZTV15Tb375fcDummyEth PAC discriminators ({patched}/400 patched)")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--tree", type=Path, help="Prepared UniXNU build tree")
+    ap.add_argument("--mali-panvk", type=Path, help="liimagination/UniXNU-tb375fc checkout")
+    ap.add_argument("--sdljwk", type=Path, help="sdljwk/tb375fc-unixnu-ci checkout (for LegacyDisplayGlue)")
+    ap.add_argument("--kc", type=Path, help="Decompressed macOS 27.3 kernelcache.release.mac17j")
+    ap.add_argument("--sync-pac", type=Path, help="Post-prelink mode: sync Tb375fcDummyEth PAC in prelinked kernel")
+    args = ap.parse_args()
+
+    if args.sync_pac:
+        sync_eth_pac_in_prelinked(args.sync_pac.resolve())
+        return
+
+    tree = args.tree.resolve()
+    mali_repo = args.mali_panvk.resolve()
+    sdljwk = args.sdljwk.resolve()
+    kc_path = args.kc.resolve()
+    out = tree / "build/tb375fc-desktop"
+    out.mkdir(parents=True, exist_ok=True)
+
+    cxx_rec = json.loads((tree / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json").read_text().strip().rstrip(","))
+    clang_bin = cxx_rec["arguments"][0]
+    ios_sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
+    macosx_sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
+    objcopy = shutil.which("llvm-objcopy") or "/opt/homebrew/opt/llvm/bin/llvm-objcopy"
+    osfmk_inc = str(tree / ".cache/xnu-work/osfmk")
+
+    plan = json.loads((tree / "scripts/data/ioaccelerator-base-abi-26C5035r.json").read_text())
+    slide = int(plan["collection_slide"], 16)
+    kc_raw = kc_path.read_bytes()
+
+    # 1. NativeLegacyDisplay (26C5035r 484-slot ABI) + NativeGOPPresenter + Glue
+    gop_out = out / "gop"
+    gop_out.mkdir(exist_ok=True)
+    _, bind_s, abs_s, legacy_slots = generate_legacy_abi_and_bindings(kc_raw, slide, gop_out)
+
+    # Copy NativeLegacyDisplay.cpp & stub/headers
+    gop_incs = [
+        f"-I{gop_out}",
+        f"-I{tree / 'drivers/GopFramebuffer'}",
+        f"-I{osfmk_inc}",
+        "-DNATIVE_LEGACY_MACOS=1",
+        "-DNATIVE_LEGACY_CANCEL_SWAPS=1",
+        "-DNATIVE_LEGACY_DEFAULT_SURFACE=1",
+    ]
+    disp_o = gop_out / "NativeLegacyDisplay.o"
+    compile_from_recipe(cxx_rec, mali_repo / "drivers/display/NativeLegacyDisplay.cpp", disp_o, gop_incs)
+    disp_pac = align_object_pac(disp_o, "__ZTV19NativeLegacyDisplay", legacy_slots, IOMFB_BASE_PAC_FIXES)
+    disp_late = make_late(objcopy, disp_pac, "NativeLegacyDisplay.cpp")
+
+    pres_o = gop_out / "NativeGOPPresenter.o"
+    compile_from_recipe(cxx_rec, tree / "drivers/GopFramebuffer/NativeGOPPresenter.cpp", pres_o, gop_incs)
+    pres_late = make_late(objcopy, pres_o, "NativeGOPPresenter.cpp")
+
+    # Adapt LegacyDisplayGlue24A446.cpp -> 26C5035r (0x23a0 size, no tb375fc_diag_fb_yield / aks symbols)
+    glue_src_txt = (sdljwk / "package/gop-m3/LegacyDisplayGlue24A446.cpp").read_text()
+    glue_src_txt = glue_src_txt.replace("0x1dd8", "0x23a0")
+    glue_src_txt = glue_src_txt.replace('extern "C" void tb375fc_diag_fb_yield(void);', 'static inline void tb375fc_diag_fb_yield(void) {}')
+    glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_opens;', 'static volatile uint32_t tb375fc_aks_opens = 0;')
+    glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_calls;', 'static volatile uint32_t tb375fc_aks_calls = 0;')
+    glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_refused;', 'static volatile uint32_t tb375fc_aks_refused = 0;')
+    glue_src = gop_out / "LegacyDisplayGlue26C5035r.cpp"
+    glue_src.write_text(glue_src_txt)
+    glue_o = gop_out / "LegacyDisplayGlue26C5035r.o"
+    compile_from_recipe(cxx_rec, glue_src, glue_o, gop_incs)
+
+    gop_bind_o = gop_out / "gop-26C5035r-bindings.o"
+    gop_abs_o = gop_out / "gop-26C5035r-abs.o"
+    for sp, op in ((bind_s, gop_bind_o), (abs_s, gop_abs_o)):
+        subprocess.run([clang_bin, "-arch", "arm64e", "-mkernel", "-isysroot", ios_sdk, "-c", str(sp), "-o", str(op)], check=True)
+
+    # 2. Tb375fcMaliDriver.cpp (fix relative include path for Tb375fcMaliABI.h)
+    mali_out = out / "mali"
+    mali_out.mkdir(exist_ok=True)
+    mali_txt = (mali_repo / "drivers/gpu/Tb375fcMaliDriver.cpp").read_text()
+    mali_txt = mali_txt.replace('#include "../../mali-panvk/Tb375fcMaliABI.h"', '#include "Tb375fcMaliABI.h"')
+    mali_src = mali_out / "Tb375fcMaliDriver.cpp"
+    mali_src.write_text(mali_txt)
+    mali_o = mali_out / "Tb375fcMaliDriver.o"
+    compile_from_recipe(cxx_rec, mali_src, mali_o, [f"-I{mali_repo / 'drivers/gpu'}", f"-I{osfmk_inc}"])
+
+    # 3. Tb375fcDummyEth.cpp (virtual en0 + IONetworkingFamily bindings)
+    eth_out = out / "eth"
+    eth_out.mkdir(exist_ok=True)
+    eth_o = eth_out / "Tb375fcDummyEth.o"
+    compile_from_recipe(
+        cxx_rec,
+        mali_repo / "drivers/net/Tb375fcDummyEth.cpp",
+        eth_o,
+        [f"-isystem{macosx_sdk}/System/Library/Frameworks/Kernel.framework/Headers", f"-I{osfmk_inc}"],
+    )
+    eth_late = make_late(objcopy, eth_o, "Tb375fcDummyEth.cpp")
+    _, _, _, by_mod = parse_kc_macho(kc_raw)
+    ionet_syms = {}
+    for eid, ms in by_mod.items():
+        if "IONetworkingFamily" in eid:
+            ionet_syms.update(ms)
+    nm_u = subprocess.check_output(["xcrun", "nm", "-u", str(eth_late)], text=True).splitlines()
+    net_undefs = sorted({l.strip().split()[-1] for l in nm_u if l.strip() and any(t in l for t in ("IONetwork", "IOEthernet", "IOMbuf"))})
+    eth_bind_txt = [".text", ".p2align 2"]
+    eth_addr_txt = []
+    for sym in net_undefs:
+        if sym in ionet_syms:
+            addr = ionet_syms[sym] + slide
+            if sym.endswith("gMetaClassE") or sym.startswith("__ZTV") or sym.startswith("__ZTI"):
+                eth_addr_txt.extend([f".globl {sym}", f".set {sym}, {addr:#x}"])
+            else:
+                eth_addr_txt.extend([f".globl {sym}.original", f".set {sym}.original, {addr:#x}"])
+                eth_bind_txt.extend([f".globl {sym}", f"{sym}:", "    bti c", f"    b {sym}.original", ".p2align 2"])
+        else:
+            assert "_RESERVEDIONetworkController" in sym, f"Missing IONetworkingFamily symbol: {sym}"
+            eth_bind_txt.extend([f".globl {sym}", f"{sym}:", "    bti c", "    ret", ".p2align 2"])
+    eth_bind_s, eth_addr_s = eth_out / "eth-bindings.S", eth_out / "eth-addresses.S"
+    eth_bind_o, eth_addr_o = eth_out / "eth-bindings.o", eth_out / "eth-addresses.o"
+    eth_bind_s.write_text("\n".join(eth_bind_txt) + "\n")
+    eth_addr_s.write_text("\n".join(eth_addr_txt) + "\n")
+    for sp, op in ((eth_bind_s, eth_bind_o), (eth_addr_s, eth_addr_o)):
+        subprocess.run([clang_bin, "-arch", "arm64e", "-mkernel", "-isysroot", ios_sdk, "-c", str(sp), "-o", str(op)], check=True)
+    print(f"Generated Tb375fcDummyEth ({len(net_undefs)} IONetworkingFamily bindings)")
+
+    # 4. Tb375fcPower.cpp (MT6375 charger aicr=2500 + MM8013 battery)
+    pwr_out = out / "power"
+    pwr_out.mkdir(exist_ok=True)
+    pwr_o = pwr_out / "Tb375fcPower.o"
+    compile_from_recipe(cxx_rec, mali_repo / "drivers/power/Tb375fcPower.cpp", pwr_o, [f"-I{osfmk_inc}"])
+
+    # 5. Archive into libTb375fcDesktop.a
+    arc = out / "libTb375fcDesktop.a"
+    arc.unlink(missing_ok=True)
+    subprocess.run(
+        [
+            "xcrun", "ar", "rcs", str(arc),
+            str(disp_late), str(pres_late), str(glue_o), str(gop_bind_o), str(gop_abs_o),
+            str(mali_o),
+            str(eth_late), str(eth_bind_o), str(eth_addr_o),
+            str(pwr_o),
+        ],
+        check=True,
+    )
+    print(f"PASS: built {arc} ({arc.stat().st_size:,} B)")
+
+
+if __name__ == "__main__":
+    main()
