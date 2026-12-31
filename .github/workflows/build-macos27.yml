@@ -263,6 +263,19 @@ jobs:
           print('Patched ArmCpu.cpp weak hook definitions cleanly')
           PY
 
+          # Strip Xcode 26.6-only -Wno-unnecessary-virtual-specifier so macos-15 Xcode 26.3 builds cleanly
+          python3 - <<'PY'
+          import pathlib
+          for p in pathlib.Path("scripts").glob("*.py"):
+              s = p.read_text()
+              if "-Wno-unnecessary-virtual-specifier" in s:
+                  s = s.replace(", '-Wno-unnecessary-virtual-specifier'", "")
+                  s = s.replace("'-Wno-unnecessary-virtual-specifier', ", "")
+                  s = s.replace(" -Wno-unnecessary-virtual-specifier", "")
+                  p.write_text(s)
+                  print("Stripped -Wno-unnecessary-virtual-specifier from", p)
+          PY
+
           export UNIXNU_DEVICE="$GITHUB_WORKSPACE/device"
           ./unixnu defconfig --os macos-27 tb375fc_macos27_defconfig
           ./unixnu status --os macos-27
