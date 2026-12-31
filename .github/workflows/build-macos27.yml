@@ -7,12 +7,20 @@ name: TB375FC macOS 27.3 Encrypted Build (macos-26)
 #   (CMS AES-256-GCM / RSA-OAEP-SHA256) before uploading as artifacts.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-macos27.yml"
   workflow_dispatch:
     inputs:
       skip_prelink:
         description: "Skip prelink (build raw native arm64e XNU kernel only for fast verification)"
         type: boolean
         default: false
+      run_data_seed:
+        description: "Also build sealed macOS 27.3 APFS Data seed (.dbr) in parallel"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -94,6 +102,45 @@ jobs:
           s = s.replace('"build-tb375fc-desktop-drivers.py",\n            ', '')
           p.write_text(s)
           PY
+
+          # 1. Fix macOS 27.3 arm64e IOBlockStorageDevice vtable PAC ABI:
+          #    The kernel uses the iOS triple so TargetConditionals sets TARGET_OS_OSX=0,
+          #    omitting doLockUnlockMedia/reportLockability/reportPollRequirements and shifting
+          #    every later vtable slot by 3 (causing IA-key PAC failure in IOStorageFamily).
+          python3 - ../device/scripts/build-tb375fc-storage.py <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          old = "flags = ['-Wno-error'] if path in (base, kit / 'Tb375fcUfsTransport.c', kit / 'Tb375fcPersistStore.cpp') else []"
+          new = (
+              "osx_hdr = OUT / 'macos-target.h'\n"
+              "    if not osx_hdr.exists():\n"
+              "        osx_hdr.write_text('/* macOS IOStorageFamily ABI on iOS-triple kernel */\\n#include <TargetConditionals.h>\\n#undef TARGET_OS_OSX\\n#define TARGET_OS_OSX 1\\n')\n"
+              "    flags = ['-Wno-error'] if path in (base, kit / 'Tb375fcUfsTransport.c', kit / 'Tb375fcPersistStore.cpp') else []\n"
+              "    if path.suffix != '.c':\n"
+              "        flags += ['-include', str(osx_hdr)]"
+          )
+          assert old in s, 'flags line not found in build-tb375fc-storage.py'
+          p.write_text(s.replace(old, new, 1))
+          print('Patched build-tb375fc-storage.py with TARGET_OS_OSX=1 for macOS 27.3 arm64e PAC ABI')
+          PY
+
+          # 2. Ensure bsd_init() calls native_source_storage_start() right after vfsinit()
+          cat > profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-source-storage-start.patch <<'EOF'
+          diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+          --- a/bsd/kern/bsd_init.c
+          +++ b/bsd/kern/bsd_init.c
+          @@ -700,4 +700,8 @@
+           	/* Initialize the file systems. */
+           	bsd_init_kprintf("calling vfsinit\n");
+           	vfsinit();
+          +	/* Register TB375FC UFS/RAM storage runtime after vfsinit(). */
+          +	extern void native_source_storage_start(void) __attribute__((weak_import));
+          +	if (&native_source_storage_start)
+          +		native_source_storage_start();
+           
+          EOF
+          echo "tb375fc-source-storage-start.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu-12377/series
 
           # Add weak defaults for macOS 27.3 exit-trace and ArmCpu idle hooks to Tb375fcStubs.c
           cat >> ../device/package/Tb375fcStubs.c <<'EOF'
@@ -221,5 +268,99 @@ jobs:
           path: |
             ${{ runner.temp }}/sealed/tb375fc-macos27-kernel.tar.gz.cms
             ${{ runner.temp }}/sealed/manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos27-data-seed:
+    if: ${{ github.event_name == 'push' || inputs.run_data_seed != false }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Check out project repository (ci/recipient.pem + seal scripts)
+        uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+
+      - name: Check out pinned UniXNU framework
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ env.UNIXNU_REV }}
+          path: framework
+          persist-credentials: false
+
+      - name: Check out TB375FC Format-2 board skeleton (sdljwk)
+        uses: actions/checkout@v4
+        with:
+          repository: sdljwk/tb375fc-unixnu-ci
+          ref: ${{ env.SDLJWK_REV }}
+          path: device
+          persist-credentials: false
+
+      - name: Install host tools (openssl@3 + ipsw)
+        run: |
+          set -euo pipefail
+          brew install openssl@3 blacktop/tap/ipsw
+          echo "OPENSSL=$(brew --prefix openssl@3)/bin/openssl" >> "$GITHUB_ENV"
+
+      - name: Fetch & decrypt macOS 27.3 OS image and build APFS Data seed (.dbr)
+        working-directory: framework
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/device
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 drivers/DarwinBoot
+          python3 - ../device/board.toml <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          s = s.replace('os_profile = "ipados-27.0.1-24A446"', 'os_profile = "macos-27.3-26C5035r"')
+          p.write_text(s)
+          PY
+          ./unixnu ipsw fetch --os macos-27 OS
+          python3 - "$RUNNER_TEMP/os-image-path" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from unixnu.ipsw import decrypt_aea
+          aea = next(Path('out/ipsw/26C5035r').glob('*.dmg.aea'), None)
+          if aea is None:
+              raise SystemExit('macOS 27.3 OS AEA not fetched under out/ipsw/26C5035r')
+          os_img = decrypt_aea(aea)
+          print('Decrypted OS image:', os_img)
+          Path(sys.argv[1]).write_text(str(Path(os_img).resolve()))
+          PY
+          OS_IMG=$(cat "$RUNNER_TEMP/os-image-path")
+          ls -lh "$OS_IMG"
+          mkdir -p "$RUNNER_TEMP/seed" build
+          sudo python3 scripts/make-macos-data-seed.py \
+            "$OS_IMG" \
+            "$RUNNER_TEMP/seed/macos27-data-seed.dbr" \
+            --gib 3 \
+            --skip-setup \
+            --user "admin:admin" \
+            --real-name "Admin" \
+            --auto-login \
+            --volume-uuid "65220E14-EE5C-4DE0-9211-FCA573354022"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/seed/macos27-data-seed.dbr"
+          ls -lh "$RUNNER_TEMP/seed/macos27-data-seed.dbr"
+
+      - name: Seal macOS 27.3 Data seed with recipient public certificate
+        run: |
+          set -euo pipefail
+          python3 project/ci/seal-artifact.py \
+            "$RUNNER_TEMP/seed" \
+            "$RUNNER_TEMP/sealed-seed" \
+            project/ci/recipient.pem \
+            --name tb375fc-macos27-data-seed
+
+      - name: Upload encrypted macOS 27.3 Data seed artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tb375fc-macos27-data-seed-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sealed-seed/tb375fc-macos27-data-seed.tar.gz.cms
+            ${{ runner.temp }}/sealed-seed/manifest.json
           if-no-files-found: error
           retention-days: 7
