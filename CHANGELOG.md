@@ -1,5 +1,19 @@
 # CHANGELOG.md — 项目变更日志
 
+## [0.4.0] - 2026-12-31（史诗级里程碑：`macOS 27.3` XNU 裸机实机 0 Panic 启动至 `Waiting on boot-uuid-media`！）
+
+### Verified on Hardware (TB375FC 12 GiB Tianma)
+- **四步排障全线通关（M0–M6 + XNU 首启）**：详见 [17_TB375FC_UEFI启动回归与macOS内核加载排障.md](docs/17_TB375FC_UEFI启动回归与macOS内核加载排障.md)。
+  - **步骤 1 & 2**：在同一 `fastboot flash boot_a` 路径下，基线 A（`670e62b5`）与候选 B（`893b3163`，内置 `SIZE_256MB` `DarwinBoot`）均一次点亮 `Project Silicium + UniXNU` 菜单，确认此前无限重启源于 `SPFlashToolV6` 写入路径差异。
+  - **步骤 4（小 FAT16 探针）**：新增 [build_vendor_boot_probe_fat16.py](scripts/linux/build_vendor_boot_probe_fat16.py)（`a996e71c`），实机通关 M3，证实 `091` 原厂 LK 直接放行裸 FAT16 `vendor_boot_a` 并投递至 `0x66F00000`。
+  - **根因破案 #1（`LoadImage XnuLz.efi: Access Denied`）**：定位为 `DeviceBootManagerBdsEntry()` 在 `EndOfDxe` 前启动 `UniXNU` 触发 `SecurityStubDxe/Defer3rdPartyImageLoad.c:371` 拦截；新增 [build_uefi_endofdxe.sh](scripts/linux/build_uefi_endofdxe.sh) 将 `StartUniXnuApplication()` 移至 `DeviceBootManagerAfterConsole()`（`uefi-boot-12gb-vboot-endofdxe.img`，SHA-256 `c911113d...`），实机通关 M4–M6 亮绿条跳转 XNU 入口 `0x1C4CBC490`。
+  - **根因破案 #2（帧缓冲文本控制台 & MT6897 OVL Alpha 通道）**：核实 `macOS 27.3` 使用 `-v serial=0 vc-text=1`（[repack_vendor_boot_vctext.py](scripts/linux/repack_vendor_boot_vctext.py)），进一步定位 `video_console.c:1276` 32bpp 白色为 `0x00FFFFFF`（Alpha=`0x00`）被 MT6897 OVL 硬件混成全透明；新增 [repack_vendor_boot_alpha.py](scripts/linux/repack_vendor_boot_alpha.py) 离线修补 `kernel.macho` 两处 `vc_colors`（`0xf2f8`、`0x19b9a0`）为 `0xFFRRGGBB`（`vendor_boot-macos27-12gb.img`，SHA-256 `5e862b4b...`），并通过 [verify_macos27_artifacts.py](scripts/linux/verify_macos27_artifacts.py) 全链路回读与 `EDK2 LzmaDec.c` 校验。
+  - **实机最终现象**：绿条后满屏清晰输出白色 XNU 启动日志，`AMFI`、`AppleCredentialManager`、`CoreAnalyticsHub`、`dlil`、`APFS v3288.60.7`、`Apple System Policy`、`bsd_init()` 全部 0 Panic 通过，停在 `rooting via boot-uuid` → `Waiting on boot-uuid-media`（等待方案 B 内置 UFS APFS 根卷）。
+
+## 2026-12-30 启动回归离线审查
+
+- 根据用户测试 1–5 更新实机进度。核对本地 boot v4、固件卷和 vendor_boot 分片表，见 `logs/uefi_boot_1_5_review.log`。无设备操作。原厂 PLATFORM 为 25,820,221 B，另有 1,033,159 B RECOVERY。XnuLz 优先查找已注册加载协议，见 `forks/xiaoxin-pad-pro-12.7-2025-ipados27/uefi/XnuLzPkg/Application/XnuLz/XnuLz.c:397–422`。 详见[四步排障手册](docs/17_TB375FC_UEFI启动回归与macOS内核加载排障.md)。
+
 ## [0.3.0] - 2026-12-30（重大里程碑：实机解锁 BL + 12 GiB 天马屏实机取证 + 12 GiB 专属 UEFI 编译通过）
 
 ### Added & Verified

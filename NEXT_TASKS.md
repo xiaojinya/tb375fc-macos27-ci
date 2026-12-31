@@ -8,10 +8,12 @@
   - 已确认并完成：**`TB375FC` (`P98300DA2`, `mt6897`/`mt8792`)**、**12 GiB RAM (`0x40000000–0x33fffffff`)**、**256 GB UFS (`lua2_size=0x3b96000000`)**、**天马 144Hz 屏（`nt36532_dsi_vdo_144hz_tianma_lcm_drv`，FB `0xfc16f000`）**；已完成 8 分区 ReadBack 只读备份、降级 `ZUI 16.0.20.091`、解锁 BL（`ro.boot.flash.locked=0`）并刷回原厂 `lk.img`，拉齐 12 个 `/vendor/firmware/` 闭源固件与 `live-fdt.dtb` / `iomem.txt`。
 - [x] **2. 重启主机进入 BIOS 开启 Intel VT-x 并编出 12 GiB 专属 UEFI（已完成！）**
   - 已基于实机 `iomem.txt` + `live-fdt.dts` 生成 `patches/tb375fc-12gb-MemoryMapLib.c`（71 条描述符，0 间隙/0 重叠，100% 覆盖全部 46 个 `/reserved-memory` 节点）并在 WSL2 编出 `artifacts/SILICIUM_UEFI-12gb.fd` 与 `artifacts/uefi-boot-12gb.img`。
-- [ ] **3. 实机首次点亮 12 GiB UEFI（零写入试机）**
-  - 在平板 Fastboot 模式下执行 `fastboot boot artifacts/uefi-boot-12gb.img`，核验 Mu-Silicium UEFI 与 UniXNU 菜单在 12 GiB 天马屏上正常亮屏显示。
-- [ ] **4. 编译 macOS 27.3 用户态 Mali PanVK GPU 栈并封装 APFS 系统镜像**
-  - 通过 GitHub Actions `macos-26` CI 或 M1 MacBook Air 编译 `NativeAdrenoMetal.bundle`、`metal2vulkan` 与 Mesa `PanVK v11`，注入本机 `firmware/extracted/tb375fc-unit/vendor_firmware/` 闭源固件，制作 macOS 27.3 APFS 系统卷（优先外接 USB-C SSD 无损试跑，稳态后再切分 256 GB UFS 尾部）。
+- [x] **3. 12 GiB UEFI 首次点亮**（用户测试 1，写入 boot_a 后进入菜单）。
+- [x] **3a. 隔离启动回归并实现 `macOS 27.3` XNU 裸机实机首启（已全部通关！）**
+  - 完成四步排障（详见[排障手册](docs/17_TB375FC_UEFI启动回归与macOS内核加载排障.md)）：(1) 确认 `fastboot flash` 下 A（`670e62b5`）与 B（`893b3163`）均正常点亮；(2) 小 FAT16 探针（`a996e71c`）实机通关 M3；(3) 将 `StartUniXnuApplication()` 移至 `EndOfDxe` 后的 `DeviceBootManagerAfterConsole()`（`c911113d`）解决 `LoadImage XnuLz.efi: Access Denied`；(4) 开启 `-v serial=0 vc-text=1` 并修补 `kernel.macho` 两处 `vc_colors` 32bpp Alpha 通道（`0x00RRGGBB -> 0xFFRRGGBB`, `5e862b4b`），**实机 0 Panic 跑通 `AMFI`/`ACM`/`APFS v3288.60.7`/`ASP`/`bsd_init` 至 `Waiting on boot-uuid-media`**！
+- [ ] **4. 方案 B（全内置 256 GB UFS LUN2 安全尾部）：制作 `macOS 27.3` APFS 根系统卷并冲刺完整桌面**
+  - 核定本机 256 GB UFS LUN2（`lua2_size = 0x3b96000000`, `4096 B/block`）精确 GPT 分区表与安全尾部 LBA 区间（严禁破坏原厂保留分区与 Android 系统槽位）；
+  - 提取/组装 `macOS 27.3 (26C5035r)` APFS OS/Data 卷与 TrustCache/RootPolicies，编译/注入 `NativeAdrenoMetal.bundle`、`metal2vulkan`、`libvulkan_panfrost.dylib` 及本机提取的 `/vendor/firmware/` 闭源固件，对齐 `boot-uuid` 并写入 UFS 实机启动 `launchd` 与完整桌面。
 
 ---
 

@@ -1,0 +1,41 @@
+uefi-boot-12gb 618496 670e62b573715a7c1e7f75be6c8fd7020647dc6accfff5422c816e4e08c6b0f4 607198 8388944 1815 7abc342c6d499c4e543907e5b93975dd48ae9952b90eb9a50e35262b3494be72
+uefi-boot-12gb-vboot 618496 893b3163efafe62f61e8e5ed84d9179d77ffc8c0b6cc5a66c5762784147187b8 606875 8388944 1815 dd734ff6c1acb8b3538ef75b2620414c388b86433639bd6313d75465e5d4ed4a
+4096 4096 2 0x8 0x9
+336 336 0 0x0 0x0
+8388608 8388608 507615 0x11c5 0x9bbaa
+1815 1815 0 0x0 0x0
+7202 7525 0 0x0 0x0
+fv 3088392 3088392 48
+map copies (ramdisk base,size,free base,size) 13 {('0x66f00000', '0x8000000', '0x6ef00000', '0x10fe000')}
+PDB ['Tb375fcRamDisk.pdb', 'Fat.pdb', 'UniXNU.pdb', 'DarwinBoot.pdb']
+free tail 1376
+map copies (ramdisk base,size,free base,size) 13 {('0x66f00000', '0x9000000', '0x6ff00000', '0xfe000')}
+PDB ['Tb375fcRamDisk.pdb', 'Fat.pdb', 'UniXNU.pdb', 'DarwinBoot.pdb']
+free tail 1376
+changed 944
+remaining 553
+0x11affc 0000c04700000010 0000104600000010 []
+0x11b72e 0200a152f6040094 0200a252f6040094 []
+0x11ca68 09cb630b0094e404 09cb620b0094e404 []
+0x11f7f0 5fd600000000df4f 5fd6df4f03d54401 []
+changed 78
+remaining 67
+0x11c5 d063a02a91440000 d063602b91440000 []
+0x11cd d084602b91400080 d084202b91400080 []
+0x12b1 d042e02a91410680 d042a02a91410680 []
+0xbaa8 000031343a31383a 00004d656d6f7279 []
+vendor_boot_a_091_stock.img (4, 4096, 1073741824, 1727004672, 26853380) 02214c180c333800 b'\x00iacct\x00\x00t\x00\x1f'
+table size,count,entry,bootconfig 216 2 108 0 fragments size offset type [(25820221, 0, 1), (1033159, 25820221, 2)]
+vendor_boot-macos27-12gb.img (4, 4096, 1073741824, 1727004672, 29344711) eb5890554e49584e b'TB375FCESP '
+table size,count,entry,bootconfig 216 2 108 0 fragments size offset type [(28311552, 0, 1), (1033159, 28311552, 2)]
+early strings [b'ring>', b'<null time>', b'<null guid>', b'14:18:09', b'MemoryDescriptorCount - 1 < 128', b'Sep 13 2026', b'Count < 64', b'Level <= 3', b'Level < ']
+early map 54256
+early strings [b'ring>', b'<null time>', b'<null guid>', b'MemoryDescriptorCount - 1 < 128', b'Dec 30 2026', b'14:16:16', b'Count < 64', b'Level <= 3', b'Level < ']
+early map 54256
+FFS 0x11ae58 28214 549 [b'DarwinBoot.pdb']
+FFS 0x188bc0 18518 4 [b'SmBiosTableDxe.pdb']
+end 0x2f1aa8 1376
+kernel 142786560
+early map ['0x66f00000', '0x8000000', '0x6ef00000', '0x10fe000']
+early map ['0x66f00000', '0x9000000', '0x6ff00000', '0xfe000']
+ramdisk_addr 0x66f00000

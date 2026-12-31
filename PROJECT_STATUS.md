@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
-- **最后更新**：2026-12-30（🎉 **实机 BL 正式解锁 + 8 分区 ReadBack 备份 + 12 GiB 天马屏实机取证 + 12 GiB 专属 `SILICIUM_UEFI-12gb.fd` & `uefi-boot-12gb.img` 全量编出！** 连同云端已解密的 137 MiB `macOS 27.3` `arm64e` `kernel.macho` 全部就绪）
-- **当前阶段**：**实机已解锁（`ro.boot.flash.locked=0`, `orange`, 已刷回原厂 `091` `lk.img`）+ 12 GiB 天马屏专属 UEFI（`uefi-boot-12gb.img`）与 137 MiB `macOS 27.3` 预链接内核均已在手！** 下一步：① 在实机 Fastboot 执行 `fastboot boot artifacts/uefi-boot-12gb.img` 首次点亮 12 GiB UEFI；② 在云端 `macos-26` 或 M1 上补齐 `NativeAdrenoMetal.bundle` + Mesa PanVK v11 GPU 栈与 APFS 系统卷封装。
+- **最后更新**：2026-12-31（🎉 **历史性里程碑：`macOS 27.3 (26C5035r)` XNU 内核已在 12 GiB 联想小新 Pad Pro 12.7 (`TB375FC`) 裸机 0 Panic 跑通至 `bsd_init()` → `Waiting on boot-uuid-media`！**）
+- **当前阶段**（2026-12-31）：M0–M6 与 XNU 实机首启全部通关！已实机验证 `091` 原厂 LK → Post-EndOfDxe UEFI（`uefi-boot-12gb-vboot-endofdxe.img`, `c911113d`）→ `Tb375fcRamDisk`（`0x66F00000`）→ `UniXNU` → `XnuLz.efi`（`-v serial=0 vc-text=1`）→ `DarwinBoot`（`SIZE_256MB`）→ `macOS 27.3` XNU（`vc_colors` Alpha 修补 `0x00RRGGBB→0xFFRRGGBB`, `vendor_boot-macos27-12gb.img` `5e862b4b`），0 Panic 完整输出 `AMFI`、`ACM`、`CoreAnalyticsHub`、`APFS v3288.60.7`、`ASP` 日志并进入 `rooting via boot-uuid` 等待 APFS 系统根卷。详见[四步排障手册](docs/17_TB375FC_UEFI启动回归与macOS内核加载排障.md)。下一阶段：**方案 B（全内置 256 GB UFS LUN2 安全尾部区间）** 准备 `macOS 27.3` APFS 系统根卷与 Mali-G615 PanVK 图形栈。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`
 
 ---
