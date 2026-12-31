@@ -165,9 +165,9 @@ jobs:
           cp ../project/patches/tb375fc-darwin26-spawnattr.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-darwin26-spawnattr.patch
           cp ../project/patches/tb375fc-dyld-pager-16k.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-dyld-pager-16k.patch
           cp ../project/patches/tb375fc-stack-shift.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-stack-shift.patch
-          cp ../mali-panvk/patches/xnu-start-s-ram8g.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-start-s-ram8g.patch
-          cp ../mali-panvk/patches/xnu-vm-kern-kmem-io-512m.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-vm-kern-kmem-io-512m.patch
-          cp ../mali-panvk/patches/xnu-iouserclient-sandbox-grant-all.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-iouserclient-sandbox-grant-all.patch
+          cp ../project/patches/tb375fc-start-s-ram8g.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-start-s-ram8g.patch
+          cp ../project/patches/tb375fc-vm-kern-kmem-io-512m.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-vm-kern-kmem-io-512m.patch
+          cp ../project/patches/tb375fc-iouserclient-sandbox-grant-all.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-iouserclient-sandbox-grant-all.patch
           cp ../project/patches/tb375fc-desktop-kern-exec.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-desktop-kern-exec.patch
           echo "../xnu-12377/tb375fc-source-storage-start.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-user-va-47bit.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series

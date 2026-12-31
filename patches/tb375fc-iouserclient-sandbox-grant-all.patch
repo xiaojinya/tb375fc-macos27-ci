@@ -1,0 +1,13 @@
+TB375FC: allow IOServices with NativeSandboxGrantAll=true (Tb375fcMali) to be opened by all sandboxed macOS Metal clients.
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -4339,6 +4339,9 @@
+ static bool
+ native_sandbox_grant(IOService * service)
+ {
++	if (service->getProperty("NativeSandboxGrantAll") == kOSBooleanTrue) {
++		return true;
++	}
+ 	OSString * list = OSDynamicCast(OSString, service->getProperty("NativeSandboxGrantProcess"));
+ 	char name[17] = {};
+ 	if (!list) {
