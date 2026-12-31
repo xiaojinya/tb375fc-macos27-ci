@@ -134,12 +134,22 @@ jobs:
           print('Patched build-tb375fc-storage.py with TARGET_OS_OSX=1 for macOS 27.3 arm64e PAC ABI')
           PY
 
-          # 2. Ensure bsd_init() calls native_source_storage_start() right after vfsinit()
-          #    AND enable 47-bit T0SZ_USER user address space (matching macos-user-address-space.patch 0x7FFFFE000000)
+          # 2. Ensure bsd_init() calls native_source_storage_start() right after vfsinit(),
+          #    enable 47-bit T0SZ_USER user address space, expose security.mac.lockdown_mode_state_public
+          #    (prevents launchd SIGABRT right after Early boot complete), support Darwin 26 0x100 posix_spawnattr,
+          #    add 16 KiB dyld chained-fixup pager support on 4 KiB kernel, and align 32 KiB guarded kernel stacks
           cp ../device/patches/xnu-12377/source-storage-runtime.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-source-storage-start.patch
           cp ../project/patches/tb375fc-user-va-47bit.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-user-va-47bit.patch
+          cp ../project/patches/tb375fc-lockdown-mode-public.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-lockdown-mode-public.patch
+          cp ../project/patches/tb375fc-darwin26-spawnattr.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-darwin26-spawnattr.patch
+          cp ../project/patches/tb375fc-dyld-pager-16k.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-dyld-pager-16k.patch
+          cp ../project/patches/tb375fc-stack-shift.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-stack-shift.patch
           echo "../xnu-12377/tb375fc-source-storage-start.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-user-va-47bit.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-lockdown-mode-public.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-darwin26-spawnattr.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-dyld-pager-16k.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-stack-shift.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
 
           # Add weak defaults for macOS 27.3 exit-trace and ArmCpu idle hooks to Tb375fcStubs.c
           cat >> ../device/package/Tb375fcStubs.c <<'EOF'
@@ -163,8 +173,6 @@ jobs:
           HIDDEN_WEAK void tb375fc_buttons_probe(void) {}
           HIDDEN_WEAK void tb375fc_mali_probe(void) {}
           HIDDEN_WEAK void tb375fc_touch_probe(void) {}
-          /* Exported for XnuPrelink AMFI reviewed_sites binding (15 = 32 KiB kernel stack shift) */
-          __attribute__((used, visibility("default"))) int unixnu_kernel_stack_shift = 15;
           EOF
 
           # Fix missing RELEASE-only declarations in upstream macos-bt-h4-prestop-pac-guard.patch (keeps exact hunk line count)
