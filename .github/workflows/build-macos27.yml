@@ -126,6 +126,7 @@ jobs:
           PY
 
           # 2. Ensure bsd_init() calls native_source_storage_start() right after vfsinit()
+          #    AND enable 47-bit T0SZ_USER user address space (matching macos-user-address-space.patch 0x7FFFFE000000)
           cat > profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-source-storage-start.patch <<'EOF'
           diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
           --- a/bsd/kern/bsd_init.c
@@ -140,7 +141,9 @@ jobs:
           +		native_source_storage_start();
            
           EOF
-          echo "tb375fc-source-storage-start.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu-12377/series
+          cp ../project/patches/tb375fc-user-va-47bit.patch profiles/os/macos-27.3-26C5035r/patches/xnu-12377/tb375fc-user-va-47bit.patch
+          echo "../xnu-12377/tb375fc-source-storage-start.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
+          echo "../xnu-12377/tb375fc-user-va-47bit.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
 
           # Add weak defaults for macOS 27.3 exit-trace and ArmCpu idle hooks to Tb375fcStubs.c
           cat >> ../device/package/Tb375fcStubs.c <<'EOF'
@@ -334,10 +337,20 @@ jobs:
           OS_IMG=$(cat "$RUNNER_TEMP/os-image-path")
           ls -lh "$OS_IMG"
           mkdir -p "$RUNNER_TEMP/seed" build
+          # Lower --gib floor from 3 to 1 so a 2 GiB Data seed stays in NativeRamBlock volatile R/W RAM mode (isBig=false)
+          python3 - scripts/make-macos-data-seed.py scripts/seed-data-grow.py <<'PY'
+          import pathlib, sys
+          for arg in sys.argv[1:]:
+              p = pathlib.Path(arg)
+              s = p.read_text()
+              s = s.replace('3 <= args.gib <= 1024', '1 <= args.gib <= 1024')
+              s = s.replace('3 <= gib <= MAX_GIB', '1 <= gib <= MAX_GIB')
+              p.write_text(s)
+          PY
           sudo python3 scripts/make-macos-data-seed.py \
             "$OS_IMG" \
             "$RUNNER_TEMP/seed/macos27-data-seed.dbr" \
-            --gib 3 \
+            --gib 2 \
             --skip-setup \
             --user "admin:admin" \
             --real-name "Admin" \
