@@ -52,7 +52,7 @@ env:
 jobs:
   build-macos27-kernel:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kernel != false }}
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - name: Check out project repository (ci/recipient.pem + seal scripts)
@@ -241,7 +241,7 @@ jobs:
           EOF
 
           # Fix ArmCpu weak_import hooks so static arm64e RELEASE/DEVELOPMENT kernel linking succeeds
-          git submodule update --init --depth 1 drivers/ArmCpu
+          git submodule update --init --depth 1 drivers/ArmCpu drivers/GopFramebuffer
           python3 - drivers/ArmCpu/ArmCpu.cpp <<'PY'
           import pathlib, sys
           p = pathlib.Path(sys.argv[1])
@@ -513,7 +513,7 @@ jobs:
           set -euo pipefail
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           echo "DEVELOPER_DIR=${XCODE_APP}/Contents/Developer" >> "$GITHUB_ENV"
-          brew install llvm meson ninja glslang spirv-tools spirv-llvm-translator pkg-config
+          brew install llvm libclc meson ninja glslang spirv-tools spirv-llvm-translator pkg-config
           python3 -m pip install --break-system-packages mako pyyaml
           rustup target add aarch64-apple-darwin
 

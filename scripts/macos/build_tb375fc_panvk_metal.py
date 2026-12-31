@@ -76,7 +76,9 @@ def main():
     print("=== [1/4] Cloning & Patching Mesa PanVK v11 ===", flush=True)
     mesa_src = work / "mesa-src"
     git_fetch_commit(MESA_MIRROR, MESA_COMMIT, mesa_src)
-    run(["git", "apply", str(mali / "userspace/panvk-darwin/mesa-panvk-darwin.patch")], cwd=mesa_src)
+    mesa_patch = work / "mesa-panvk-darwin.lf.patch"
+    mesa_patch.write_bytes((mali / "userspace/panvk-darwin/mesa-panvk-darwin.patch").read_bytes().replace(b"\r\n", b"\n"))
+    run(["git", "apply", str(mesa_patch)], cwd=mesa_src)
     shim_dir = mesa_src / "src/panfrost/vulkan/darwin_shim"
     shim_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(mali / "userspace/panvk-darwin/panthor_darwin_shim.c", shim_dir / "panthor_darwin_shim.c")
@@ -87,10 +89,22 @@ def main():
     # 2. Build host mesa_clc + vtn_bindgen2 + panfrost_compile, then cross-compile arm64e libvulkan_panfrost.dylib
     print("=== [2/4] Building Host Mesa Compilers & arm64e libvulkan_panfrost.dylib ===", flush=True)
     host_clc = work / "build-host-clc"
+    libclc_prefix = read(["brew", "--prefix", "libclc"])
+    spv_llvm_prefix = read(["brew", "--prefix", "spirv-llvm-translator"])
+    spv_tools_prefix = read(["brew", "--prefix", "spirv-tools"])
     host_env = os.environ.copy()
     host_env["PATH"] = f"{llvm_prefix}/bin:" + host_env.get("PATH", "")
-    host_env["CMAKE_PREFIX_PATH"] = f"{llvm_prefix}:{read(['brew', '--prefix', 'spirv-llvm-translator'])}:{read(['brew', '--prefix', 'spirv-tools'])}"
-    host_env["PKG_CONFIG_PATH"] = f"{read(['brew', '--prefix', 'spirv-llvm-translator'])}/lib/pkgconfig:{read(['brew', '--prefix', 'spirv-tools'])}/lib/pkgconfig:" + host_env.get("PKG_CONFIG_PATH", "")
+    host_env["CMAKE_PREFIX_PATH"] = ":".join([llvm_prefix, libclc_prefix, spv_llvm_prefix, spv_tools_prefix])
+    host_env["PKG_CONFIG_PATH"] = ":".join([
+        f"{libclc_prefix}/share/pkgconfig",
+        f"{libclc_prefix}/lib/pkgconfig",
+        f"{spv_llvm_prefix}/lib/pkgconfig",
+        f"{spv_tools_prefix}/lib/pkgconfig",
+        f"{llvm_prefix}/lib/pkgconfig",
+        host_env.get("PKG_CONFIG_PATH", ""),
+    ])
+    host_env["LDFLAGS"] = f"-L{llvm_prefix}/lib"
+    host_env["CPPFLAGS"] = f"-I{llvm_prefix}/include"
     run([
         "meson", "setup", host_clc, mesa_src,
         "-Dgallium-drivers=", "-Dvulkan-drivers=",
@@ -161,7 +175,9 @@ def main():
     print("=== [3/4] Building metal2vulkan 87a869f Rust Bridge (arm64e) ===", flush=True)
     m2v_src = work / "metal2vulkan"
     git_fetch_commit(M2V_REPO, M2V_COMMIT, m2v_src)
-    run(["git", "apply", str(mali / "patches/m2v-87a869f-panvk-v11.patch")], cwd=m2v_src)
+    m2v_patch = work / "m2v-87a869f-panvk-v11.lf.patch"
+    m2v_patch.write_bytes((mali / "patches/m2v-87a869f-panvk-v11.patch").read_bytes().replace(b"\r\n", b"\n"))
+    run(["git", "apply", str(m2v_patch)], cwd=m2v_src)
 
     # Ensure AdrenoMetal submodule is checked out in framework
     run(["git", "submodule", "update", "--init", "--depth", "1", "drivers/AdrenoMetal"], cwd=fw)
@@ -218,9 +234,46 @@ def main():
     )
     if old_blk in frontend_txt:
         frontend_txt = frontend_txt.replace(old_blk, new_blk, 1)
+    old_lib = (
+        '- (id<MTLLibrary>)newLibraryWithFile:(NSString *)path error:(NSError **)error {\n'
+        ' NSData *bytes=path?[NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:error]:nil;'
+    )
+    new_lib = (
+        'static NSData *nbReadLibraryFile(NSString *path, NSError **error) {\n'
+        ' NSData *bytes=path?[NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:error]:nil;\n'
+        ' if(bytes && bytes.length>0)return bytes;\n'
+        ' if(!path)return nil;\n'
+        ' const int fd=open(path.fileSystemRepresentation,O_RDONLY);\n'
+        ' if(fd<0)return nil;\n'
+        ' struct stat st={};\n'
+        ' if(fstat(fd,&st)!=0 || st.st_size<=0){close(fd);return nil;}\n'
+        ' NSMutableData *buf=[NSMutableData dataWithLength:(NSUInteger)st.st_size];\n'
+        ' if(!buf){close(fd);return nil;}\n'
+        ' uint8_t *dst=(uint8_t *)buf.mutableBytes;\n'
+        ' off_t off=0;\n'
+        ' while(off<st.st_size){\n'
+        '  size_t want=(size_t)MIN((off_t)(1<<20),st.st_size-off);\n'
+        '  ssize_t got=pread(fd,dst+off,want,off);\n'
+        '  if(got<=0){close(fd);return nil;}\n'
+        '  off+=got;\n'
+        ' }\n'
+        ' close(fd);\n'
+        ' if(error)*error=nil;\n'
+        ' return buf;\n'
+        '}\n'
+        '- (id<MTLLibrary>)newLibraryWithFile:(NSString *)path error:(NSError **)error {\n'
+        ' NSData *bytes=nbReadLibraryFile(path,error);'
+    )
+    if old_lib in frontend_txt:
+        frontend_txt = frontend_txt.replace(old_lib, new_lib, 1)
     frontend_mm = work / "NativeBridgeMetalFrontend_patched.mm"
     frontend_mm.write_text(frontend_txt)
     plugin_mm = mali / "userspace/metal-plugin/NativeAdrenoMetalPlugin.mm"
+    # NativeAdrenoMetalPlugin.mm includes "adreno-metal-src/..."
+    adreno_link = work / "adreno-metal-src"
+    if adreno_link.is_symlink() or adreno_link.exists():
+        adreno_link.unlink()
+    adreno_link.symlink_to(adreno_src)
 
     bundle = out / "NativeAdrenoMetal.bundle"
     if bundle.exists():
@@ -259,7 +312,7 @@ def main():
         "-Wno-deprecated-declarations", "-Wno-unused-parameter",
         '-DNATIVE_METAL_BUILD_ID="tb375fc-mali-panvk-inproc-87a869f"',
         "-bundle",
-        f"-I{adreno_src}", f"-I{adreno_src / 'bridge'}", f"-I{vulkan_inc}",
+        f"-I{work}", f"-I{adreno_src}", f"-I{adreno_src / 'bridge'}", f"-I{vulkan_inc}",
         "-x", "objective-c++", plugin_mm, frontend_mm,
         "-x", "none", boundary_o, pac_bridge,
         f"-Wl,-map,{link_map}", "-Wl,-dead_strip", "-lobjc",
