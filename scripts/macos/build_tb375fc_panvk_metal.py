@@ -107,11 +107,11 @@ def main():
     host_env["CPPFLAGS"] = f"-I{llvm_prefix}/include"
     run([
         "meson", "setup", host_clc, mesa_src,
-        "-Dgallium-drivers=", "-Dvulkan-drivers=",
-        "-Dplatforms=", "-Dglx=disabled", "-Degl=disabled", "-Dgbm=disabled",
+        "-Dgallium-drivers=", "-Dvulkan-drivers=panfrost",
+        "-Dplatforms=macos", "-Dglx=disabled", "-Degl=disabled", "-Dgbm=disabled",
         "-Dopengl=false", "-Dgles1=disabled", "-Dgles2=disabled",
-        "-Dmesa-clc=enabled", "-Dinstall-mesa-clc=false",
-        "-Dprecomp-compiler=enabled", "-Dinstall-precomp-compiler=false",
+        "-Dmesa-clc=enabled", "-Dinstall-mesa-clc=true",
+        "-Dprecomp-compiler=enabled", "-Dinstall-precomp-compiler=true",
         "-Dllvm=enabled", "-Dshared-llvm=disabled",
         "-Dxmlconfig=disabled", "-Dlibunwind=disabled", "-Dzstd=disabled", "-Dexpat=disabled",
         "-Dbuildtype=release",
