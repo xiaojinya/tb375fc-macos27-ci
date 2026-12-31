@@ -483,7 +483,7 @@ jobs:
 
   build-panvk-metal-bundle:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_panvk_bundle == true }}
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - name: Check out project repository
