@@ -514,7 +514,9 @@ jobs:
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           echo "DEVELOPER_DIR=${XCODE_APP}/Contents/Developer" >> "$GITHUB_ENV"
           brew install llvm libclc meson ninja glslang spirv-tools spirv-llvm-translator pkg-config
-          python3 -m pip install --break-system-packages mako pyyaml
+          python3 -m pip install --break-system-packages mako pyyaml packaging ply setuptools
+          MESON_PY=$(head -n 1 "$(which meson)" | sed 's/^#!//')
+          "$MESON_PY" -m pip install --break-system-packages mako pyyaml packaging ply setuptools || true
           rustup target add aarch64-apple-darwin
 
       - name: Build arm64e Mesa PanVK v11 + NativeAdrenoMetal.bundle + TrustCache
