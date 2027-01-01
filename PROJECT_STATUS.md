@@ -1,6 +1,16 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
+## 2027-01-01 Wave 2 全链路审计与本地一次性修复
+
+- 基于 Codex 交接成果（`1c40e7b`，已验证 `arm64e` PanVK dylib `c517cde9...` 与 `NativeLegacyDisplay.o` 单对象编译），完成 Wave 2 全链路（内核显示/GPU 加速器 + 完整 `NativeAdrenoMetal.bundle` + `vendor_boot` 打包参数）深度静态审计并一次性落地全部修复（待用户确认后提交并触发主 CI）：
+  1. **内核显示与加速器（`scripts/macos/build_tb375fc_macos27_desktop.py` + `patches/tb375fc-desktop-kern-exec.patch`）**：剔除 `IOMobileFramebufferLegacy` 虚表尾部全 0 填充（`484 → 483` 槽）；补齐 3 个 `IOAVFamily` trampoline（`_native_legacy_ioav_timing` / `_colors` / `_color`）与 `IOAVFamily` 预加载；按 `26C5035r` `kernelcache.decompressed` 反汇编修正 `kRequestDropReasons=0x470`、`kRequestSwapInfoA=0x440`、`kRequestSwapInfoB=0x448`、`kNotifyMask=0x78`、`kNotifyLastTime=0x80`；新增 `AGXAccelerator : public IOAccelerator`（`26C5035r` 272 槽 PAC 对齐 + `IOGraphicsFamily` 延迟注册，发布 `MetalPluginName=NativeAdrenoMetal`）。
+  2. **完整 Metal 插件与 CI（`scripts/macos/build_tb375fc_panvk_metal.py` + `.github/workflows/build-macos27.yml`）**：补齐 15 个上游 `AdrenoMetal` 补丁 + PanVK v11 适配（解决 `0014` 在 `memory.rs`/`staging.rs` 的重叠）、4 个 `llvm-as` `.air` fixture、6 个 `NMB_*` 环境变量、`edition = "2024"`/`libc`/`sha2` 依赖、`arm64e-apple-darwin` + `-Z build-std=std,panic_unwind` 编译、`NativeAdrenoMetalPlugin.mm` 的 `Tb375fcMaliABI.h` 路径修正、4K 签名与 `arm64e` Mach-O 断言；主 CI 补齐 `zstd` 与 `rust-src` 组件。
+  3. **Wave 2 打包脚本（`scripts/linux/pack_vendor_boot_wave2.py`）**：补齐 `gpu-addon=1`、`gpu-bundle-system=1`、`fb-half=2`、`offline-legacy-pm=1`、`offline-legacy-phase=4`、`offline-legacy-validate=1`、`offline-legacy-retire=1`、`offline-legacy-cpu-present=1` 启动参数及 `AGXAccelerator` 内核符号验收。
+  4. **本地 7 项静态预检全部通过**（Python 语法、YAML 合法性、真实 `26C5035r` KC 483 槽与 15 个 trampoline 生成、`IOAccelerator` 272 槽与符号核验、上游 15 补丁/着色器 IR 存在性、打包启动参数完整性、`tb375fc-desktop-kern-exec.patch` hunk 行数校验）。
+
 ## 2027-01-01 Wave 2 CI 复核
+
+- [Run 53106478074](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53106478074)（双远端 main `1c40e7b`）通过独立显示对象验证。26C5035r 内核集合哈希匹配，VMAPPLE bootstrap 虽退出 2，仍生成有效的 IOPlatformExpert 编译记录。完整 `NativeLegacyDisplay.o` 编译通过，537,864 B，Mach-O 为 arm64e KER00 OBJECT，SHA-256 为 `80b1bd6edf3c7c8da513629f2b028342387dd1e17c00c1b34d2363269a4fe1fa`。证据见 `logs/gh_run_53106478074_164450699819.log:6643`。TB375FC 内核最终链接待验证。
 
 - 新增 macos-15 独立显示对象工作流。[首次运行](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53105945955) 的 26C5035r 内核集合哈希通过，T8122 编译配置在生成记录前触发 SPTM 配置检查，见 `logs/gh_run_53105945955_164449038447.log:4637`。工作流改用 Apple 公开的 VMAPPLE 配置准备独立编译记录。TB375FC 内核链接和实机显示仍待验证。
 

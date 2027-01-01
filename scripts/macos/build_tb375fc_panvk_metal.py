@@ -212,45 +212,164 @@ def main():
         shutil.copyfile(panvk_dylib, out / panvk_dylib.name)
         return
 
-    # 3. Clone & patch metal2vulkan @ 87a869f and build Rust libadreno_metal_bridge.a
+    # 3. Clone & patch metal2vulkan @ 87a869f (15 upstream AdrenoMetal patches + PanVK v11 tweaks)
+    #    and build arm64e-apple-darwin Rust libadreno_metal_bridge.a
     fw = args.framework.resolve()
     objcopy = Path(llvm_prefix) / "bin/llvm-objcopy"
+    llvm_as = Path(llvm_prefix) / "bin/llvm-as"
     assert objcopy.is_file(), f"Missing {objcopy}"
-    print("=== [3/4] Building metal2vulkan 87a869f Rust Bridge (arm64e) ===", flush=True)
+    assert llvm_as.is_file(), f"Missing {llvm_as}"
+    print("=== [3/4] Building metal2vulkan 87a869f Rust Bridge (arm64e-apple-darwin) ===", flush=True)
     m2v_src = work / "metal2vulkan"
     git_fetch_commit(M2V_REPO, M2V_COMMIT, m2v_src)
-    m2v_patch = work / "m2v-87a869f-panvk-v11.lf.patch"
-    m2v_patch.write_bytes((mali / "patches/m2v-87a869f-panvk-v11.patch").read_bytes().replace(b"\r\n", b"\n"))
-    run(["git", "apply", str(m2v_patch)], cwd=m2v_src)
 
     # Ensure AdrenoMetal submodule is checked out in framework
     run(["git", "submodule", "update", "--init", "--depth", "1", "drivers/AdrenoMetal"], cwd=fw)
     adreno_src = fw / "drivers/AdrenoMetal"
 
+    # Apply the 15 required upstream AdrenoMetal bridge patches in exact order
+    adreno_patches = [
+        "0001-runtime-phase1-observation.patch",
+        "0002-runtime-obs5-correlation-and-fusion.patch",
+        "0003-runtime-opt-b1-dynamic-feedback-loop.patch",
+        "0004-runtime-obs3-manifest-and-inv-im.patch",
+        "0005-runtime-opt-fe-state-dedup.patch",
+        "0006-runtime-opt-pf-pass-fusion.patch",
+        "0007-runtime-opt-fb-inpass.patch",
+        "0008-runtime-m4-6-safety-cpuprof-ic3.patch",
+        "0009-runtime-m4-7-cpu-ic3-dontcare.patch",
+        "0010-runtime-m4-8-impw-seed-skip-and-over-gpu-gen.patch",
+        "0011-runtime-m4-8-obs3-fast-reject.patch",
+        "0012-runtime-m6-wired-memory-reclaim.patch",
+        "0013-runtime-m49-over-seed-audit-fixes.patch",
+        "0014-runtime-m65-compact-descriptor-pool-and-slabs.patch",
+        "0096-consumer-worker-start.patch",
+    ]
+    for pname in adreno_patches:
+        pfile = adreno_src / "bridge/patches" / pname
+        assert pfile.is_file(), f"Missing upstream AdrenoMetal patch: {pfile}"
+        run(["git", "apply", str(pfile)], cwd=m2v_src)
+
+    # Apply PanVK v11 tweaks cleanly on top of 0014 (avoids 0014 hunk overlap in memory.rs/staging.rs)
+    floor_p = m2v_src / "crates/metal2vulkan-runtime/src/floor.rs"
+    floor_txt = floor_p.read_text()
+    move_to_opt = [
+        "    // An image read out of range answers Metal's texel exactly, alpha 1 for a format without\n"
+        "    // alpha, a fetch past the view's levels included, so a read takes no check in the shader.\n"
+        "    feature!(robustness2.robust_image_access2 => RobustImageAccess2),\n",
+        "    // A vertex or post-tessellation vertex function's `[[clip_distance]]`, the device's own\n"
+        "    // clipping. Every floor driver reports it.\n"
+        "    feature!(core.shader_clip_distance => ShaderClipDistance),\n"
+        "    // A render pipeline of a post-tessellation vertex function draws its patches through the\n"
+        "    // device's tessellator: a synthesized control stage reads each patch's factors through their\n"
+        "    // address, and the function is the evaluation stage. A device without it is below the floor.\n"
+        "    feature!(core.tessellation_shader => TessellationShader),\n"
+        "    // A post-tessellation vertex function's `[[point_size]]`, which a point draw of its patches\n"
+        "    // takes. Without it the device draws every such point at size 1. Every floor driver reports\n"
+        "    // it.\n"
+        "    feature!(core.shader_tessellation_and_geometry_point_size => ShaderTessellationAndGeometryPointSize),\n"
+        "    // A vertex function's `[[render_target_array_index]]` in a layered pass: one form, its `Layer`\n"
+        "    // output (written 0 for an index at or past the pass's length), in every pass. Every venue's\n"
+        "    // driver reports it.\n"
+        "    feature!(vulkan12.shader_output_layer => ShaderOutputLayer),\n"
+        "    // Several viewports and scissors (`setViewports:count:`), and a vertex function's\n"
+        "    // `[[viewport_array_index]]`: one form, its `ViewportIndex` output (written 0 for an index at\n"
+        "    // or past the encoder's viewport count). Every venue's driver reports both.\n"
+        "    feature!(core.multi_viewport => MultiViewport),\n"
+        "    feature!(vulkan12.shader_output_viewport_index => ShaderOutputViewportIndex),\n",
+        "    // A vertex or post-tessellation vertex function writes and atomically updates device memory,\n"
+        "    // as Metal's may. A device without it is below the floor.\n"
+        "    feature!(core.vertex_pipeline_stores_and_atomics => VertexPipelineStoresAndAtomics),\n",
+    ]
+    for blk in move_to_opt:
+        assert floor_txt.count(blk) == 1, f"Expected exact floor.rs REQUIRED block:\n{blk}"
+        floor_txt = floor_txt.replace(blk, "", 1)
+    opt_anchor = "    feature!(maintenance8.maintenance8 => Maintenance8),\n];"
+    opt_add = (
+        "    feature!(maintenance8.maintenance8 => Maintenance8),\n"
+        "    // PanVK Valhall v10/v11 optional features (enabled when supported by driver):\n"
+        "    feature!(robustness2.robust_image_access2 => RobustImageAccess2),\n"
+        "    feature!(core.shader_clip_distance => ShaderClipDistance),\n"
+        "    feature!(core.tessellation_shader => TessellationShader),\n"
+        "    feature!(core.shader_tessellation_and_geometry_point_size => ShaderTessellationAndGeometryPointSize),\n"
+        "    feature!(vulkan12.shader_output_layer => ShaderOutputLayer),\n"
+        "    feature!(core.multi_viewport => MultiViewport),\n"
+        "    feature!(vulkan12.shader_output_viewport_index => ShaderOutputViewportIndex),\n"
+        "    feature!(core.vertex_pipeline_stores_and_atomics => VertexPipelineStoresAndAtomics),\n"
+        "];"
+    )
+    assert floor_txt.count(opt_anchor) == 1, "Expected Maintenance8 anchor in floor.rs OPTIONAL"
+    floor_p.write_text(floor_txt.replace(opt_anchor, opt_add, 1))
+
+    for rel_path, old_line, new_line in (
+        ("crates/metal2vulkan-runtime/src/memory.rs", "const ALLOCATION_LEN: u64 = 4 << 20;", "const ALLOCATION_LEN: u64 = 2 << 20;"),
+        ("crates/metal2vulkan-runtime/src/ring.rs", "pub(crate) const BLOCK: u64 = 32 * CHUNK;", "pub(crate) const BLOCK: u64 = 8 * CHUNK;"),
+        ("crates/metal2vulkan-runtime/src/staging.rs", "pub(crate) const REGION_LEN: u64 = 4 << 20;", "pub(crate) const REGION_LEN: u64 = 2 << 20;"),
+    ):
+        fp = m2v_src / rel_path
+        ft = fp.read_text()
+        assert ft.count(old_line) == 1, f"Expected exact line in {rel_path}: {old_line}"
+        fp.write_text(ft.replace(old_line, new_line, 1))
+    print("PASS: applied 15 upstream AdrenoMetal patches + PanVK v11 floor/slab adaptations", flush=True)
+
+    # Assemble the 4 required AIR fixtures via llvm-as
     bridge_dir = work / "bridge-v2"
     if bridge_dir.exists():
         shutil.rmtree(bridge_dir)
-    (bridge_dir / "src").mkdir(parents=True)
-    shutil.copyfile(adreno_src / "bridge/NativeMetalBridge.rs", bridge_dir / "src/lib.rs")
+    bridge_dir.mkdir(parents=True)
+    air = bridge_dir / "runtime_examples.air"
+    fc_air = bridge_dir / "function_constant.air"
+    scanout_air = bridge_dir / "scanout_convert.air"
+    ycbcr_air = bridge_dir / "ycbcr_convert.air"
+    for ll_src, air_dst in (
+        (m2v_src / "crates/metal2vulkan-validation/fixtures/public/examples/runtime_examples.ll", air),
+        (m2v_src / "crates/metal2vulkan-validation/fixtures/public/kernel_function_constant_gate_fold.ll", fc_air),
+        (adreno_src / "shaders/scanout_convert.ll", scanout_air),
+        (adreno_src / "shaders/ycbcr_convert.ll", ycbcr_air),
+    ):
+        assert ll_src.is_file(), f"Missing LLVM IR fixture: {ll_src}"
+        run([llvm_as, "-o", air_dst, ll_src])
+
     (bridge_dir / "Cargo.toml").write_text(
         '[package]\n'
-        'name = "adreno_metal_bridge"\n'
+        'name = "adreno-metal-bridge"\n'
         'version = "0.1.0"\n'
-        'edition = "2021"\n\n'
+        'edition = "2024"\n\n'
+        '[workspace]\n\n'
         '[lib]\n'
-        'crate-type = ["staticlib"]\n\n'
+        'crate-type = ["staticlib"]\n'
+        f'path = {json.dumps(str(adreno_src / "bridge/NativeMetalBridge.rs"))}\n\n'
         '[dependencies]\n'
         f'metal2vulkan = {{ path = {json.dumps(str(m2v_src / "crates/metal2vulkan"))}, features = ["ash"] }}\n'
-        f'metal2vulkan-runtime = {{ path = {json.dumps(str(m2v_src / "crates/metal2vulkan-runtime"))} }}\n\n'
+        f'metal2vulkan-runtime = {{ path = {json.dumps(str(m2v_src / "crates/metal2vulkan-runtime"))} }}\n'
+        'libc = "0.2"\n'
+        'sha2 = { version = "0.10", features = ["asm"] }\n\n'
         '[profile.release]\n'
-        'opt-level = 2\n'
-        'lto = "thin"\n'
+        'panic = "unwind"\n'
+        'debug = 1\n'
+        'lto = "fat"\n'
+        'codegen-units = 1\n'
     )
+    component_id = read(["git", "-C", str(adreno_src), "rev-parse", "HEAD"])
+    runtime_id = hashlib.sha256(f"{M2V_COMMIT}\ntb375fc-panvk-v11".encode()).hexdigest()[:32]
     rust_env = os.environ.copy()
-    rust_env["SDKROOT"] = sdk
-    run(["cargo", "build", "--release", "--target", "aarch64-apple-darwin"], cwd=bridge_dir, env=rust_env)
-    bridge_a = bridge_dir / "target/aarch64-apple-darwin/release/libadreno_metal_bridge.a"
-    assert bridge_a.is_file()
+    rust_env.update(
+        SDKROOT=sdk,
+        RUSTC_BOOTSTRAP="1",
+        MACOSX_DEPLOYMENT_TARGET="15.0",
+        NMB_COMPONENT_ID=component_id,
+        NMB_RUNTIME_ID=runtime_id,
+        NMB_FIXTURE_AIR=str(air),
+        NMB_FC_AIR=str(fc_air),
+        NMB_SCANOUT_AIR=str(scanout_air),
+        NMB_YCBCR_AIR=str(ycbcr_air),
+    )
+    run([
+        "cargo", "-Z", "build-std=std,panic_unwind",
+        "build", "--release", "--target", "arm64e-apple-darwin",
+    ], cwd=bridge_dir, env=rust_env)
+    bridge_a = bridge_dir / "target/arm64e-apple-darwin/release/libadreno_metal_bridge.a"
+    assert bridge_a.is_file(), f"Missing {bridge_a}"
     print(f"PASS: built {bridge_a} ({bridge_a.stat().st_size:,} B)", flush=True)
 
     # 4. Link arm64e NativeAdrenoMetal.bundle + PAC rewrite + 4 KiB codesign + TrustCache v2
@@ -312,7 +431,11 @@ def main():
         frontend_txt = frontend_txt.replace(old_lib, new_lib, 1)
     frontend_mm = work / "NativeBridgeMetalFrontend_patched.mm"
     frontend_mm.write_text(frontend_txt)
-    plugin_mm = mali / "userspace/metal-plugin/NativeAdrenoMetalPlugin.mm"
+    plugin_src_txt = (mali / "userspace/metal-plugin/NativeAdrenoMetalPlugin.mm").read_text()
+    old_mali_inc = '#include "../mali-panvk/Tb375fcMaliABI.h"'
+    assert old_mali_inc in plugin_src_txt, "Expected Tb375fcMaliABI.h include in NativeAdrenoMetalPlugin.mm"
+    plugin_mm = work / "NativeAdrenoMetalPlugin_patched.mm"
+    plugin_mm.write_text(plugin_src_txt.replace(old_mali_inc, '#include "Tb375fcMaliABI.h"', 1))
     # NativeAdrenoMetalPlugin.mm includes "adreno-metal-src/..."
     adreno_link = work / "adreno-metal-src"
     if adreno_link.is_symlink() or adreno_link.exists():
@@ -356,7 +479,7 @@ def main():
         "-Wno-deprecated-declarations", "-Wno-unused-parameter",
         '-DNATIVE_METAL_BUILD_ID="tb375fc-mali-panvk-inproc-87a869f"',
         "-bundle",
-        f"-I{work}", f"-I{adreno_src}", f"-I{adreno_src / 'bridge'}", f"-I{vulkan_inc}",
+        f"-I{work}", f"-I{mali / 'drivers/gpu'}", f"-I{adreno_src}", f"-I{adreno_src / 'bridge'}", f"-I{vulkan_inc}",
         "-x", "objective-c++", plugin_mm, frontend_mm,
         "-x", "none", boundary_o, pac_bridge,
         f"-Wl,-map,{link_map}", "-Wl,-dead_strip", "-lobjc",
@@ -391,6 +514,14 @@ def main():
     run(["codesign", "--verify", "--strict", bundle])
     bundle_detail = subprocess.run(["codesign", "--display", "--verbose=4", str(bundle)], capture_output=True, text=True, check=True).stderr
     bundle_cdhash = re.search(r"^CDHash=([a-f0-9]{40})$", bundle_detail, re.M)[1]
+    assert re.search(r"^Page size=4096$", panvk_detail, re.M), "libvulkan_panfrost.dylib not 4K-signed"
+    assert re.search(r"^Page size=4096$", bundle_detail, re.M), "NativeAdrenoMetal.bundle not 4K-signed"
+
+    # Verify arm64e Mach-O headers on both executable and PanVK ICD
+    for bin_p in (exe, panvk_dst):
+        hdr = bin_p.read_bytes()[:16]
+        magic, cputype, subtype = struct.unpack_from("<III", hdr, 0)
+        assert (magic, cputype, subtype & 0xFFFFFF) == (0xFEEDFACF, 0x0100000C, 2), f"Not arm64e: {bin_p}"
 
     write_trustcache_v2([bundle_cdhash, panvk_cdhash], out / "panvk-metal.trustcache.v2")
     (out / "trust.json").write_text(json.dumps({

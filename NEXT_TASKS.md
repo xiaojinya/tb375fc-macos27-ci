@@ -10,9 +10,10 @@
 - [x] 为独立 PanVK 增加产物归档、哈希与源码版本记录，本地预检通过。
 - [x] 已从 Run 53104004941 下载独立 PanVK 归档并验证 SHA-256、源码版本及 arm64e 架构。
 - [x] 增加独立显示对象编译入口并通过本地替身验证。
-- [ ] 在准备好的 macOS 构建树里用 26C5035r 内核集合与 XNU 编译记录编译完整显示对象，再验证最终内核链接。
-- [ ] 在兼容的 arm64e 环境执行签名回调的加载测试。Apple 链接和反汇编验证已通过。
-- [ ] 两路构建和产物核验完成后再进入镜像打包。提交、推送及刷机须先获用户确认。
+- [x] 使用哈希校验后的 26C5035r 内核集合和 VMAPPLE XNU 编译记录编译完整显示对象，Run 53106478074 通过。
+- [x] 完成 Wave 2 全链路静态审计并一次性落地全部修复（`483` 槽 + 3 个 `IOAVFamily` trampoline + 5 处反汇编实证结构体偏移 + `AGXAccelerator : public IOAccelerator` + 完整 `arm64e-apple-darwin` `NativeAdrenoMetal.bundle` 构建 + `gpu-addon=1` / `offline-legacy-*` 打包启动参数），本地 7 项静态预检全部通过。
+- [ ] 待用户确认后 `git commit / push` 至 Gitea 与 GitHub，运行 `.github/workflows/build-macos27.yml` 一次性产出 Wave 2 图形内核与完整 `NativeAdrenoMetal.bundle`。
+- [ ] 两路主 CI 产物下载核验通过后，在 WSL2 运行 `scripts/linux/pack_vendor_boot_wave2.py` 打包 `artifacts/vendor_boot-macos27-12gb.img`，校验体积（< 64 MiB）与 SHA-256，待用户确认后再刷机。
 
 ---
 

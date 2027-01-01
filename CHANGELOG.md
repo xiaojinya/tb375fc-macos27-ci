@@ -1,6 +1,14 @@
 # CHANGELOG.md — 项目变更日志
 
+## 2027-01-01 Wave 2 全链路静态修复（待确认提交）
+
+- 修复 [build_tb375fc_macos27_desktop.py](scripts/macos/build_tb375fc_macos27_desktop.py) 与 [tb375fc-desktop-kern-exec.patch](patches/tb375fc-desktop-kern-exec.patch)：剔除 `IOMobileFramebufferLegacy` 虚表尾部全 0 对齐填充（`483` 槽）；补齐 3 个 `IOAVFamily` trampoline 与 `IOAVFamily` 预加载；修正 `26C5035r` 反汇编实证结构体偏移（`kRequestDropReasons=0x470`、`kRequestSwapInfoA/B=0x440/0x448`、`kNotifyMask/LastTime=0x78/0x80`）；新增 `26C5035r` `AGXAccelerator : public IOAccelerator` 驱动与 272 槽 PAC 对齐。
+- 修复 [build_tb375fc_panvk_metal.py](scripts/macos/build_tb375fc_panvk_metal.py) 与 [build-macos27.yml](.github/workflows/build-macos27.yml)：补齐 15 个上游 `AdrenoMetal` 补丁与 PanVK v11 无冲突适配、4 个 `llvm-as` `.air` fixture、6 个 `NMB_*` 环境变量、`arm64e-apple-darwin` + `-Z build-std=std,panic_unwind` 构建、`NativeAdrenoMetalPlugin.mm` 头文件路径修正、4K 签名与 `arm64e` Mach-O 校验，以及 CI `zstd` / `rust-src` 依赖。
+- 修复 [pack_vendor_boot_wave2.py](scripts/linux/pack_vendor_boot_wave2.py)：补齐 `gpu-addon=1`、`gpu-bundle-system=1`、`fb-half=2`、`offline-legacy-pm/phase/validate/retire/cpu-present` 启动参数与 `AGXAccelerator` 内核符号校验。
+
 ## 2027-01-01 Wave 2 CI 复核
+
+- `1c40e7b` 已推送到两个 main。[Run 53106478074](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53106478074) 使用 VMAPPLE XNU 编译记录完成完整 NativeLegacyDisplay 源文件编译，验证 arm64e 对象。
 
 - 增加独立显示对象的 macos-15 工作流及公开 XNU 编译记录准备脚本。
 

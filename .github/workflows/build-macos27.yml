@@ -201,6 +201,7 @@ jobs:
           HIDDEN_WEAK void tb375fc_backlight_probe(void) {}
           HIDDEN_WEAK void tb375fc_buttons_probe(void) {}
           HIDDEN_WEAK void tb375fc_mali_probe(void) {}
+          HIDDEN_WEAK void tb375fc_agx_accelerator_probe(void) {}
           HIDDEN_WEAK void tb375fc_touch_probe(void) {}
           EOF
 
@@ -521,16 +522,20 @@ jobs:
           path: mali-panvk
           persist-credentials: false
 
-      - name: Install build tools (Meson, Ninja, LLVM, SPIR-V, Rust)
+      - name: Install build tools (Meson, Ninja, LLVM, SPIR-V, zstd, Rust rust-src)
         run: |
           set -euo pipefail
           XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           echo "DEVELOPER_DIR=${XCODE_APP}/Contents/Developer" >> "$GITHUB_ENV"
-          brew install llvm libclc meson ninja glslang spirv-tools spirv-llvm-translator pkg-config
+          brew install llvm libclc meson ninja glslang spirv-tools spirv-llvm-translator pkg-config zstd
           python3 -m pip install --break-system-packages mako pyyaml packaging ply setuptools
           MESON_PY=$(head -n 1 "$(which meson)" | sed 's/^#!//')
           "$MESON_PY" -m pip install --break-system-packages mako pyyaml packaging ply setuptools || true
-          rustup target add aarch64-apple-darwin
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rust-src
+          rustc --version
+          cargo --version
 
       - name: Build arm64e Mesa PanVK v11 + NativeAdrenoMetal.bundle + TrustCache
         run: |

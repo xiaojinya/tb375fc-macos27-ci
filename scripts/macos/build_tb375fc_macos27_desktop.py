@@ -70,7 +70,7 @@ DISPLAY_CONTROL_SLOTS = {
           "swap_set_color_matrix(IOMFBColorFixedMatrix *, IOMFBColorMatrixFunction, uint32_t)"),
 }
 
-# Verified 26C5035r mangled symbols for IOSurface / IOMFB helper trampolines
+# Verified 26C5035r mangled symbols for IOSurface / IOMFB / IOAVFamily helper trampolines
 LEGACY_HELPER_SYMS = {
     "_native_legacy_iosurface_create": "__ZN13IOSurfaceRoot13createSurfaceEP4taskP12OSDictionary",
     "_native_legacy_set_refresh_properties": "__ZN25IOMobileFramebufferLegacy27setDisplayRefreshPropertiesEv",
@@ -84,6 +84,9 @@ LEGACY_HELPER_SYMS = {
     "_native_legacy_vsync_notify": "__ZN25IOMobileFramebufferLegacy26swap_notify_dispatch_gatedEyyy",
     "_native_legacy_hotplug_notify": "__ZN25IOMobileFramebufferLegacy14hotPlug_notifyEy",
     "_native_legacy_swap_info_dispatch": "__ZN25IOMobileFramebufferLegacy31swap_info_notify_dispatch_gatedEPNS_12SwapInfoBlobE",
+    "_native_legacy_ioav_timing": "__ZN22IOAVVideoTimingElement8withDataEPK19IOAVVideoTimingData16IOAVStandardType23IOAVVideoTimingStandard",
+    "_native_legacy_ioav_timing_colors": "__ZN22IOAVVideoTimingElement16setColorElementsEP7OSArray",
+    "_native_legacy_ioav_color": "__ZN21IOAVVideoColorElement16withCapabilitiesE16IOAVStandardTypej22IOAVVideoPixelEncoding26IOAVVideoColorDynamicRange18IOAVVideoColorEOTF20IOAVVideoColorimetrybPK12OSDictionaryS7_S7_PK5OSSet",
 }
 
 LEGACY_MANGLED_OVERRIDES = {
@@ -182,16 +185,20 @@ def generate_legacy_abi_and_bindings(
     vtv_va = all_syms["__ZTV25IOMobileFramebufferLegacy"]
     mvtv_va = all_syms["__ZTVN25IOMobileFramebufferLegacy9MetaClassE"]
     vptr = vtv_va + 16
-    nslots = (mvtv_va - vptr) // 8
-    assert nslots == 484, f"Expected 484 IOMobileFramebufferLegacy slots in 26C5035r, got {nslots}"
+    raw_slots = (mvtv_va - vptr) // 8
+    # Strip trailing zero alignment padding before MetaClass vtable (slot 483 is 0x0 in 26C5035r)
+    nslots = raw_slots
+    while nslots > 272 and struct.unpack_from("<Q", kc_raw, va_to_off(vptr + (nslots - 1) * 8))[0] == 0:
+        nslots -= 1
+    assert nslots == 483, f"Expected 483 IOMobileFramebufferLegacy slots in 26C5035r, got {nslots} (raw={raw_slots})"
     slots = read_vtable_slots(kc_raw, base_va, va_to_off, vptr, nslots)
     for idx, (sym, _, _) in DISPLAY_CONTROL_SLOTS.items():
         if all_syms.get(sym) != slots[idx][0]:
             raise ValueError(f"26C5035r display slot {idx} does not resolve to {sym}")
 
-    # 1. Generate OriginalLegacyFramebufferABI.h (26C5035r exact offsets & 484-slot vtable)
+    # 1. Generate OriginalLegacyFramebufferABI.h (26C5035r exact offsets & 483-slot vtable)
     hdr_lines = [
-        "// Auto-generated for macOS 27.3 (26C5035r) IOMobileFramebufferLegacy (484 slots, size 0x23a0)",
+        "// Auto-generated for macOS 27.3 (26C5035r) IOMobileFramebufferLegacy (483 slots, size 0x23a0)",
         "#pragma once",
         "#include <IOKit/IOService.h>",
         "#include <IOKit/IOUserClient.h>",
@@ -231,19 +238,19 @@ def generate_legacy_abi_and_bindings(
         "",
         "static constexpr unsigned kRequestRect0          = 0x11;",
         "static constexpr unsigned kRequestRect1          = 0x51;",
+        "static constexpr unsigned kRequestSwapInfoA      = 0x440;",
+        "static constexpr unsigned kRequestSwapInfoB      = 0x448;",
+        "static constexpr unsigned kRequestDropReasons    = 0x470;",
         "static constexpr unsigned kRequestId             = 0x474;",
         "static constexpr unsigned kRequestMasks          = 0x478;",
         "static constexpr unsigned kRequestOptions        = 0x484;",
-        "static constexpr unsigned kRequestDropReasons    = 0x484;",
         "static constexpr unsigned kRequestDims           = 0x490;",
-        "static constexpr unsigned kRequestSwapInfoA      = 0x490;",
-        "static constexpr unsigned kRequestSwapInfoB      = 0x498;",
         "static constexpr unsigned kRequestSurfaces       = 0xd08;",
         "static constexpr unsigned kRequestQueueNext      = 0xfc8;",
         "static constexpr unsigned kRequestQueuePrev      = 0xfd0;",
         "static constexpr unsigned kNotifyAsyncReference  = 0x18;",
-        "static constexpr unsigned kNotifyMask            = 0x58;",
-        "static constexpr unsigned kNotifyLastTime        = 0x60;",
+        "static constexpr unsigned kNotifyMask            = 0x78;",
+        "static constexpr unsigned kNotifyLastTime        = 0x80;",
         "",
         "class IOMobileFramebufferLegacy : public IOService {",
         "    OSDeclareAbstractStructors(IOMobileFramebufferLegacy)",
@@ -621,9 +628,15 @@ def main():
     compile_from_recipe(cxx_rec, tree / "drivers/GopFramebuffer/NativeGOPPresenter.cpp", pres_o, gop_incs)
     pres_late = make_late(objcopy, pres_o, "NativeGOPPresenter.cpp")
 
-    # Adapt LegacyDisplayGlue24A446.cpp -> 26C5035r (0x23a0 size, no tb375fc_diag_fb_yield / aks symbols)
+    # Adapt LegacyDisplayGlue24A446.cpp -> 26C5035r (0x23a0 size, preload IOAVFamily, no diag_fb_yield / aks symbols)
     glue_src_txt = (sdljwk / "package/gop-m3/LegacyDisplayGlue24A446.cpp").read_text()
     glue_src_txt = glue_src_txt.replace("0x1dd8", "0x23a0")
+    glue_src_txt = glue_src_txt.replace(
+        'native_legacy_meta_status = OSKextLoadKextWithIdentifier("com.apple.iokit.IOMobileGraphicsFamily");',
+        '(void)OSKextLoadKextWithIdentifier("com.apple.iokit.IOAVFamily");\n'
+        '    native_legacy_meta_status = OSKextLoadKextWithIdentifier("com.apple.iokit.IOMobileGraphicsFamily");',
+        1,
+    )
     glue_src_txt = glue_src_txt.replace('extern "C" void tb375fc_diag_fb_yield(void);', 'static inline void tb375fc_diag_fb_yield(void) {}')
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_opens;', 'static volatile uint32_t tb375fc_aks_opens = 0;')
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_calls;', 'static volatile uint32_t tb375fc_aks_calls = 0;')
@@ -638,7 +651,7 @@ def main():
     for sp, op in ((bind_s, gop_bind_o), (abs_s, gop_abs_o)):
         subprocess.run([clang_bin, "-arch", "arm64e", "-mkernel", "-isysroot", ios_sdk, "-c", str(sp), "-o", str(op)], check=True)
 
-    # 2. Tb375fcMaliDriver.cpp (fix relative include path for Tb375fcMaliABI.h)
+    # 2. Tb375fcMaliDriver.cpp + AGXAccelerator : public IOAccelerator (26C5035r IOGraphicsFamily)
     mali_out = out / "mali"
     mali_out.mkdir(exist_ok=True)
     mali_txt = (mali_repo / "drivers/gpu/Tb375fcMaliDriver.cpp").read_text()
@@ -647,6 +660,148 @@ def main():
     mali_src.write_text(mali_txt)
     mali_o = mali_out / "Tb375fcMaliDriver.o"
     compile_from_recipe(cxx_rec, mali_src, mali_o, [f"-I{mali_repo / 'drivers/gpu'}", f"-I{osfmk_inc}"])
+
+    # 2b. AGXAccelerator : public IOAccelerator so macOS IOGPU / Metal.framework discovers
+    #     MetalPluginName="NativeAdrenoMetal" -> /Library/GPUBundles/NativeAdrenoMetal.bundle.
+    base_va_kc, va_to_off_kc, all_syms_kc, by_mod = parse_kc_macho(kc_raw)
+    accel_vptr = all_syms_kc["__ZTV13IOAccelerator"] + 16
+    accel_slots = read_vtable_slots(kc_raw, base_va_kc, va_to_off_kc, accel_vptr, 272)
+    agx_src = mali_out / "Tb375fcAgxAccel26C5035r.cpp"
+    agx_src.write_text(
+        "// Auto-generated AGXAccelerator : public IOAccelerator for macOS 27.3 (26C5035r)\n"
+        "#include <IOKit/IOService.h>\n"
+        "#include <IOKit/IOUserClient.h>\n"
+        "#include <IOKit/IOLib.h>\n"
+        "#include <string.h>\n"
+        "extern \"C\" { void proc_selfname(char *buf, int size); int proc_selfpid(void); }\n"
+        "class IOAccelerator : public IOService {\n"
+        "    OSDeclareAbstractStructors(IOAccelerator)\n"
+        "};\n"
+        "static_assert(sizeof(IOService) == 136 && sizeof(IOAccelerator) == 136, \"26C5035r IOAccelerator size\");\n"
+        "class AGXAccelerator : public IOAccelerator {\n"
+        "    OSDeclareDefaultStructors(AGXAccelerator)\n"
+        "public:\n"
+        "    IOReturn newUserClient(task_t owningTask, void *securityID, UInt32 type,\n"
+        "                           OSDictionary *properties, IOUserClient **handler) APPLE_KEXT_OVERRIDE;\n"
+        "    OSObject *copyProperty(const OSSymbol *key) const APPLE_KEXT_OVERRIDE;\n"
+        "    OSObject *copyProperty(const OSString *key) const APPLE_KEXT_OVERRIDE;\n"
+        "    OSObject *copyProperty(const char *key) const APPLE_KEXT_OVERRIDE;\n"
+        "};\n"
+        "OSDefineMetaClassAndStructors(AGXAccelerator, IOAccelerator)\n"
+        "static volatile uint32_t gAgxPropReads = 0;\n"
+        "static void noteAgxPropRead(const char *key) {\n"
+        "    if (key && (!strcmp(key, \"MetalPluginName\") || !strcmp(key, \"MetalPluginClassName\") ||\n"
+        "                !strcmp(key, \"IOGLBundleName\") || !strcmp(key, \"IOGLESBundleName\"))) {\n"
+        "        uint32_t n = __atomic_fetch_add(&gAgxPropReads, 1u, __ATOMIC_RELAXED);\n"
+        "        if (n < 32u) {\n"
+        "            char proc[24] = {}; proc_selfname(proc, sizeof(proc));\n"
+        "            IOLog(\"AGXAccelerator: property '%s' read by %s[%d] (#%u)\\n\", key, proc, proc_selfpid(), n + 1u);\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+        "IOReturn AGXAccelerator::newUserClient(task_t, void *, UInt32, OSDictionary *, IOUserClient **handler) {\n"
+        "    if (handler) *handler = nullptr;\n"
+        "    return kIOReturnUnsupported;\n"
+        "}\n"
+        "OSObject *AGXAccelerator::copyProperty(const OSSymbol *key) const {\n"
+        "    noteAgxPropRead(key ? key->getCStringNoCopy() : nullptr);\n"
+        "    return IORegistryEntry::copyProperty(key);\n"
+        "}\n"
+        "OSObject *AGXAccelerator::copyProperty(const OSString *key) const {\n"
+        "    noteAgxPropRead(key ? key->getCStringNoCopy() : nullptr);\n"
+        "    return IORegistryEntry::copyProperty(key);\n"
+        "}\n"
+        "OSObject *AGXAccelerator::copyProperty(const char *key) const {\n"
+        "    noteAgxPropRead(key);\n"
+        "    return IORegistryEntry::copyProperty(key);\n"
+        "}\n"
+        "extern \"C\" IOService *tb375fc_agx_accelerator_allocate(void) { return new AGXAccelerator; }\n"
+    )
+    agx_o = mali_out / "Tb375fcAgxAccel26C5035r.o"
+    compile_from_recipe(cxx_rec, agx_src, agx_o, [f"-I{osfmk_inc}"])
+    agx_pac = align_object_pac(agx_o, "__ZTV14AGXAccelerator", accel_slots, {})
+    agx_late = make_late(objcopy, agx_pac, "Tb375fcAgxAccel26C5035r.cpp")
+
+    agx_bind_s = mali_out / "agx-26C5035r-bindings.S"
+    agx_abs_s = mali_out / "agx-26C5035r-abs.S"
+    agx_bind_lines = [".text", ".p2align 2"]
+    agx_abs_lines = []
+    for sym in (
+        "__ZN13IOAccelerator10gMetaClassE",
+        "__ZN13IOAcceleratorC2EPK11OSMetaClass",
+        "__ZN13IOAcceleratorD2Ev",
+    ):
+        addr = all_syms_kc[sym] + slide
+        if sym.endswith("gMetaClassE"):
+            agx_abs_lines.extend([f".globl {sym}", f".set {sym}, {addr:#x}"])
+        else:
+            agx_abs_lines.extend([f".globl {sym}.original", f".set {sym}.original, {addr:#x}"])
+            agx_bind_lines.extend([f".globl {sym}", f"{sym}:", "    bti c", f"    b {sym}.original", ".p2align 2"])
+    agx_bind_s.write_text("\n".join(agx_bind_lines) + "\n")
+    agx_abs_s.write_text("\n".join(agx_abs_lines) + "\n")
+    agx_bind_o = mali_out / "agx-26C5035r-bindings.o"
+    agx_abs_o = mali_out / "agx-26C5035r-abs.o"
+    for sp, op in ((agx_bind_s, agx_bind_o), (agx_abs_s, agx_abs_o)):
+        subprocess.run([clang_bin, "-arch", "arm64e", "-mkernel", "-isysroot", ios_sdk, "-c", str(sp), "-o", str(op)], check=True)
+
+    agx_glue_src = mali_out / "Tb375fcAgxGlue26C5035r.cpp"
+    agx_glue_src.write_text(
+        "#include <IOKit/IOLib.h>\n"
+        "#include <IOKit/IOPlatformExpert.h>\n"
+        "#include <IOKit/IOService.h>\n"
+        "#include <libkern/OSKextLib.h>\n"
+        "#include <libkern/c++/OSBoolean.h>\n"
+        "#include <libkern/c++/OSDictionary.h>\n"
+        "#include <libkern/c++/OSMetaClass.h>\n"
+        "#include <mach/kmod.h>\n"
+        "#include <pexpert/pexpert.h>\n"
+        "extern \"C\" {\n"
+        "extern kmod_info_t g_kernel_kmod_info;\n"
+        "void tb375fc_agx_accel_mod_init(void) __asm(\"__GLOBAL__sub_I_Tb375fcAgxAccel26C5035r.cpp\");\n"
+        "IOService *tb375fc_agx_accelerator_allocate(void);\n"
+        "}\n"
+        "extern \"C\" void tb375fc_agx_accelerator_probe(void) {\n"
+        "    static bool done = false;\n"
+        "    if (done) return;\n"
+        "    uint32_t stage = 0;\n"
+        "    if (!PE_parse_boot_argn(\"mali\", &stage, sizeof(stage)) || stage < 4u) return;\n"
+        "    done = true;\n"
+        "    OSReturn krGfx = OSKextLoadKextWithIdentifier(\"com.apple.iokit.IOGraphicsFamily\");\n"
+        "    IOLog(\"AGXAccelerator: load IOGraphicsFamily rc=0x%x\\n\", (unsigned)krGfx);\n"
+        "    void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);\n"
+        "    if (!handle) { IOLog(\"AGXAccelerator: preModLoad failed\\n\"); return; }\n"
+        "    tb375fc_agx_accel_mod_init();\n"
+        "    OSReturn postKr = OSMetaClass::postModLoad(handle);\n"
+        "    if (postKr != kOSReturnSuccess) { IOLog(\"AGXAccelerator: postModLoad rc=0x%x\\n\", (unsigned)postKr); return; }\n"
+        "    IOService *root = IOService::getPlatform();\n"
+        "    IOService *accel = root ? tb375fc_agx_accelerator_allocate() : nullptr;\n"
+        "    OSDictionary *props = accel ? OSDictionary::withCapacity(12) : nullptr;\n"
+        "    if (!accel || !props || !accel->init(props)) {\n"
+        "        OSSafeReleaseNULL(props); OSSafeReleaseNULL(accel); return;\n"
+        "    }\n"
+        "    OSSafeReleaseNULL(props);\n"
+        "    accel->setName(\"AGXAccelerator\");\n"
+        "    accel->setProperty(\"MetalPluginName\", \"NativeAdrenoMetal\");\n"
+        "    accel->setProperty(\"MetalPluginClassName\", \"NativeAdrenoMetalDevice\");\n"
+        "    accel->setProperty(\"MetalStatisticsName\", \"MetalStatistics\");\n"
+        "    accel->setProperty(\"IOGLBundleName\", \"AppleMetalOpenGLRenderer\");\n"
+        "    accel->setProperty(\"IOGLESBundleName\", \"AppleMetalGLRenderer\");\n"
+        "    accel->setProperty(\"IOGLESMetalBundleName\", \"AppleMetalGLRenderer\");\n"
+        "    accel->setProperty(\"IOGLESDefaultUseMetal\", kOSBooleanTrue);\n"
+        "    accel->setProperty(\"BuiltIn\", kOSBooleanTrue);\n"
+        "    accel->setProperty(\"IOAccelIndex\", 0ULL, 32);\n"
+        "    accel->setProperty(\"NativeSandboxGrantAll\", kOSBooleanTrue);\n"
+        "    if (accel->attach(root) && accel->start(root)) {\n"
+        "        accel->registerService();\n"
+        "        IOLog(\"AGXAccelerator: PUBLISHED (IOAccelerator -> MetalPluginName=NativeAdrenoMetal)\\n\");\n"
+        "    } else {\n"
+        "        IOLog(\"AGXAccelerator: attach/start FAILED\\n\");\n"
+        "        accel->detach(root); accel->release();\n"
+        "    }\n"
+        "}\n"
+    )
+    agx_glue_o = mali_out / "Tb375fcAgxGlue26C5035r.o"
+    compile_from_recipe(cxx_rec, agx_glue_src, agx_glue_o, [f"-I{osfmk_inc}"])
 
     # 3. Tb375fcDummyEth.cpp (virtual en0 + IONetworkingFamily bindings)
     eth_out = out / "eth"
@@ -659,7 +814,6 @@ def main():
         [f"-isystem{macosx_sdk}/System/Library/Frameworks/Kernel.framework/Headers", f"-I{osfmk_inc}"],
     )
     eth_late = make_late(objcopy, eth_o, "Tb375fcDummyEth.cpp")
-    _, _, _, by_mod = parse_kc_macho(kc_raw)
     ionet_syms = {}
     for eid, ms in by_mod.items():
         if "IONetworkingFamily" in eid:
@@ -700,7 +854,7 @@ def main():
         [
             "xcrun", "ar", "rcs", str(arc),
             str(disp_late), str(pres_late), str(glue_o), str(gop_bind_o), str(gop_abs_o),
-            str(mali_o),
+            str(mali_o), str(agx_late), str(agx_glue_o), str(agx_bind_o), str(agx_abs_o),
             str(eth_late), str(eth_bind_o), str(eth_addr_o),
             str(pwr_o),
         ],
