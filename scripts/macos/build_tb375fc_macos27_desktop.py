@@ -641,6 +641,11 @@ def main():
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_opens;', 'static volatile uint32_t tb375fc_aks_opens = 0;')
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_calls;', 'static volatile uint32_t tb375fc_aks_calls = 0;')
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_refused;', 'static volatile uint32_t tb375fc_aks_refused = 0;')
+    glue_src_txt += (
+        '\n// Stubs for upstream UniXNU NativeGOPPresenter.cpp (8d507ace) GPU-scanout hooks (unused under offline-legacy-cpu-present=1)\n'
+        'extern "C" void native_legacy_gpu_bind(void *, IOService *) {}\n'
+        'extern "C" void native_legacy_gpu_delivered(void *) {}\n'
+    )
     glue_src = gop_out / "LegacyDisplayGlue26C5035r.cpp"
     glue_src.write_text(glue_src_txt)
     glue_o = gop_out / "LegacyDisplayGlue26C5035r.o"
