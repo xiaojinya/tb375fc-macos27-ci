@@ -2,6 +2,8 @@
 
 ## 2027-01-01 Wave 2 CI 复核
 
+- 本地已修订 Run 53099409473 的两处失败。为本机 LLVM 链接添加 Homebrew zstd 库目录，提前检查 zstd、z 和 xml2 链接。两处 lipo 均改为文件在前，认证指令检查限定在回调函数内。本地语法和样例检查见 `logs/wave2_graphics_preflight.log`，macOS 实跑待确认。
+
 - 据用户交接，Run #16 已在本机 12 GiB `TB375FC` 裸机启动到 `macOS 27.3 (26C5035r)` 多用户文本控制台，仍待验证图形桌面。实机证据由用户指向 `backups/截图/`。本次复核范围为 Wave 2 CI。
 - [GitHub Actions Run 53018072273](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53018072273) 对应 `8be2cb9`。内核任务 `164164114673` 在 `NativeLegacyDisplay.cpp` 报 6 个 `override` 错误。此前 bootstrap 链接按上游设计发生在构建驱动归档之前，后续最终链接尚未执行。完整日志见 `logs/gh_run_53018072273_164164114673.log:1304`，26C5035r 槽位证据见 `logs/legacy_vtable_slots_26C5035r.txt:19`。
 - PanVK 任务 `164164114255` 在 15 分钟后取消，Runner 为空且无执行步骤，日志接口返回 404。API 未给出取消原因。上一轮 `mesa_clc` 失败见 `logs/gh_run_53016462275_164158759032.log:826`，本轮 Meson 参数尚无执行结果。
@@ -12,6 +14,12 @@
 - 显示生成器将六个 26C5035r 方法放回原虚表槽位并校验内核集合符号地址。编译前另存一份与基类精确签名一致的显示驱动源码。Clang arm64e 样例编译确认六个覆盖和六个基类引用，见 `logs/wave2_local_abi_meson.log`。
 - PanVK 按 Meson 目标元数据构建三个本机工具，经 native file 将绝对路径交给交叉构建。`--panvk-only` 可独立输出 dylib。WSL 样例验证了三个可执行目标的构建、交叉配置的确切路径解析及共享库目标的构建。固定 Mesa 源码的 29 个受补丁影响文件均通过补丁应用检查，见 `logs/wave2_local_abi_meson.log` 与 `logs/wave2_local_mesa_patch.log`。
 - Rust/C FFI 只验证最小样例。Rust 对象走直接 C 调用，Clang 20 arm64e 对象的回调走 `braaz`。本机 LLD 链出的试验 dylib 标记为 `ARM64 ALL`，未通过最终架构验收。完整的 arm64e 链接与加载留待 macOS 工具链，见 `logs/wave2_local_authenticated_ffi.log`。
+
+### 独立 GitHub Actions 实跑
+
+- `96de430` 已快进推送至 Gitea 与 GitHub 的 `main`。[Run 53099409473](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53099409473) 在 GitHub 托管 `macos-15` 完成，两项任务均失败。
+- PanVK 的三项本机工具目标均已生成，Ninja 进入 672 项本机构建。链接 `mesa_clc` 时，Homebrew LLVM 23.1.7 的静态链接参数带入 `-lzstd`，Apple 链接器报找不到库。交叉构建尚未开始。见 `logs/gh_run_53099409473_164428766047.log:1390`。
+- 最小 Rust/C FFI 在 Xcode 26.3 上成功编译并链接。`lipo -verify_arch` 将附在架构之后的文件名解析成架构参数，工作流在此退出。最终架构和 `braaz` 反汇编检查待验证。见 `logs/gh_run_53099409473_164428766257.log:114`。
 
 - **最后更新**：2026-12-31（🎉 **历史性里程碑：`macOS 27.3 (26C5035r)` XNU 内核已在 12 GiB 联想小新 Pad Pro 12.7 (`TB375FC`) 裸机 0 Panic 跑通至 `bsd_init()` → `Waiting on boot-uuid-media`！**）
 - **当前阶段**（2026-12-31）：M0–M6 与 XNU 实机首启全部通关！已实机验证 `091` 原厂 LK → Post-EndOfDxe UEFI（`uefi-boot-12gb-vboot-endofdxe.img`, `c911113d`）→ `Tb375fcRamDisk`（`0x66F00000`）→ `UniXNU` → `XnuLz.efi`（`-v serial=0 vc-text=1`）→ `DarwinBoot`（`SIZE_256MB`）→ `macOS 27.3` XNU（`vc_colors` Alpha 修补 `0x00RRGGBB→0xFFRRGGBB`, `vendor_boot-macos27-12gb.img` `5e862b4b`），0 Panic 完整输出 `AMFI`、`ACM`、`CoreAnalyticsHub`、`APFS v3288.60.7`、`ASP` 日志并进入 `rooting via boot-uuid` 等待 APFS 系统根卷。详见[四步排障手册](docs/17_TB375FC_UEFI启动回归与macOS内核加载排障.md)。下一阶段：**方案 B（全内置 256 GB UFS LUN2 安全尾部区间）** 准备 `macOS 27.3` APFS 系统根卷与 Mali-G615 PanVK 图形栈。

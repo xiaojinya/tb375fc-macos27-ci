@@ -88,6 +88,13 @@ def main():
     sdk = read(["xcrun", "--sdk", "macosx", "--show-sdk-path"])
     find = lambda tool: read(["xcrun", "--sdk", "macosx", "--find", tool])
     llvm_prefix = read(["brew", "--prefix", "llvm"])
+    zstd_prefix = read(["brew", "--prefix", "zstd"])
+    # Static LLVM needs zstd even when Mesa's own zstd feature is disabled.
+    host_lib_flags = [f"-L{llvm_prefix}/lib", f"-L{zstd_prefix}/lib"]
+    run([find("clang++"), "-isysroot", sdk, *host_lib_flags, "-x", "c++", "-",
+         "-lzstd", "-lz", "-lxml2", "-o", work / "host-link-check"],
+        input='extern "C" unsigned ZSTD_versionNumber();\nint main() { return !ZSTD_versionNumber(); }\n',
+        text=True)
 
     # 1. Clone & patch Mesa @ 85fda3b for Darwin PanVK v11
     print("=== [1/4] Cloning & Patching Mesa PanVK v11 ===", flush=True)
@@ -120,7 +127,7 @@ def main():
         f"{llvm_prefix}/lib/pkgconfig",
         host_env.get("PKG_CONFIG_PATH", ""),
     ])
-    host_env["LDFLAGS"] = f"-L{llvm_prefix}/lib"
+    host_env["LDFLAGS"] = " ".join(host_lib_flags)
     host_env["CPPFLAGS"] = f"-I{llvm_prefix}/include"
     # Mesa emits mesa_clc and vtn_bindgen2 with install-mesa-clc enabled.
     # Keep Panfrost enabled to enter its CLC subdirectory and use the Darwin shim.

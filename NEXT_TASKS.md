@@ -4,6 +4,8 @@
 
 - [x] 核对并修订六个显示槽的 ABI、覆盖方法及基类链接符号，完成本地 arm64e C++ 样例编译。
 - [x] 核对 Mesa `85fda3b` 的目标条件以及 Darwin 补丁上下文，修订目标发现与交叉配置。
+- [x] 根据 [Run 53099409473](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53099409473) 修订本机 zstd 链接路径和两处 lipo 参数顺序，本地检查记录见 `logs/wave2_graphics_preflight.log`。
+- [ ] 确认新提交后重跑独立验证，检查本机链接预检、Mesa 三项工具和回调函数内的认证分支。
 - [ ] 用 macOS SDK 构建独立 PanVK dylib 和显示驱动全量对象，核对三项真实 Mesa 工具及最终内核链接。
 - [ ] 用 Apple 链接器验证保留指针认证的 Rust/C FFI 样例产出 `ARM64E`，再执行签名回调的加载测试。本机完成对象级验证，最终 Mach-O 架构门禁未通过。
 - [ ] 两路构建和产物核验完成后再进入镜像打包。提交、推送及刷机须先获用户确认。

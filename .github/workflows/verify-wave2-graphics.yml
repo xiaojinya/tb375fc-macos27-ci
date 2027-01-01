@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           xcode_app=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
           echo "DEVELOPER_DIR=$xcode_app/Contents/Developer" >> "$GITHUB_ENV"
-          brew install llvm libclc glslang spirv-tools spirv-llvm-translator pkg-config
+          brew install llvm libclc glslang spirv-tools spirv-llvm-translator pkg-config zstd
           python3 -m venv "$RUNNER_TEMP/panvk-venv"
           "$RUNNER_TEMP/panvk-venv/bin/python" -m pip install meson ninja mako pyyaml packaging ply setuptools
           echo "$RUNNER_TEMP/panvk-venv/bin" >> "$GITHUB_PATH"
@@ -43,7 +43,7 @@ jobs:
             --work "$RUNNER_TEMP/panvk-work" \
             --out "$RUNNER_TEMP/panvk-out"
           dylib="$RUNNER_TEMP/panvk-out/libvulkan_panfrost.dylib"
-          xcrun lipo -verify_arch arm64e "$dylib"
+          xcrun lipo "$dylib" -verify_arch arm64e
           xcrun otool -hv "$dylib"
 
   authenticated-ffi:
@@ -102,7 +102,11 @@ jobs:
           test -n "$rust_object"
           xcrun clang -target arm64e-apple-macos15.0 -O2 -fptrauth-calls -c authenticated.c -o authenticated.o
           xcrun clang -target arm64e-apple-macos15.0 -dynamiclib authenticated.o "$rust_object" -o ffi-probe.dylib
-          xcrun lipo -verify_arch arm64e ffi-probe.dylib
+          xcrun lipo ffi-probe.dylib -verify_arch arm64e
           xcrun otool -hv ffi-probe.dylib
           xcrun otool -tvV ffi-probe.dylib | tee ffi-probe.dis
-          grep -Eq '[[:space:]]braaz[[:space:]]' ffi-probe.dis
+          awk '
+            /^_.*:$/ { callback = ($0 == "_wave2_call_authenticated:") }
+            callback && /[[:space:]](braaz|blraaz)[[:space:]]/ { verified = 1 }
+            END { exit !verified }
+          ' ffi-probe.dis
