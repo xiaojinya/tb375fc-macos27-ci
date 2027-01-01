@@ -493,7 +493,7 @@ def prepare_legacy_display_source(source: Path, output: Path):
         '                 setProperty("TimingElements",timings) && setProperty("IOMFBMaxSrcPixels",source) && setProperty("IOMFBScalingLimits",scaling);',
         '            done=setProperty("DisplayAttributes",attributes) && setProperty("Transport",transport) && setProperty("ColorElements",colors) &&\n'
         '                 setProperty("TimingElements",timings) && setProperty("PreferredTimingElements",timings) &&\n'
-        '                 setDigitalOutMode(kDisplayColorID,kDisplayTimingID)==kIOReturnSuccess &&\n'
+        '                 set_digital_out_mode(kDisplayColorID,kDisplayTimingID)==kIOReturnSuccess &&\n'
         '                 setProperty("IOMFBMaxSrcPixels",source) && setProperty("IOMFBScalingLimits",scaling) &&\n'
         '                 setProperty("IOMFBSupportsRotation",kOSBooleanFalse) && setProperty("SupportsRotation",kOSBooleanFalse) &&\n'
         '                 setProperty("IOMFBDisableFlip",kOSBooleanTrue) &&\n'
