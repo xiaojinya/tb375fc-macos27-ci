@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -89,12 +90,26 @@ def main():
     find = lambda tool: read(["xcrun", "--sdk", "macosx", "--find", tool])
     llvm_prefix = read(["brew", "--prefix", "llvm"])
     zstd_prefix = read(["brew", "--prefix", "zstd"])
-    # Static LLVM needs zstd even when Mesa's own zstd feature is disabled.
+    # Use the same shared LLVM and Clang as the host CLC build. The static
+    # Clang list in Mesa 85fda3b omits LLVM 23's ABI dependencies.
+    llvm_config = Path(llvm_prefix) / "bin/llvm-config"
+    llvm_libs = shlex.split(read([llvm_config, "--link-shared", "--libs", "core"]))
+    if not llvm_libs:
+        raise SystemExit("llvm-config returned no shared LLVM libraries")
     host_lib_flags = [f"-L{llvm_prefix}/lib", f"-L{zstd_prefix}/lib"]
-    run([find("clang++"), "-isysroot", sdk, *host_lib_flags, "-x", "c++", "-",
-         "-lzstd", "-lz", "-lxml2", "-o", work / "host-link-check"],
-        input='extern "C" unsigned ZSTD_versionNumber();\nint main() { return !ZSTD_versionNumber(); }\n',
-        text=True)
+    probe = work / "host-link-check"
+    run([
+        find("clang++"), "-isysroot", sdk, *host_lib_flags, f"-I{llvm_prefix}/include",
+        "-std=c++20", "-x", "c++", "-", "-x", "none", "-lclang-cpp", *llvm_libs,
+        f"-Wl,-rpath,{llvm_prefix}/lib", "-lzstd", "-lz", "-lxml2", "-o", probe,
+    ], input=(
+        '#include <clang/Basic/Version.h>\n'
+        '#include <llvm-c/Core.h>\n'
+        'extern "C" unsigned ZSTD_versionNumber();\n'
+        'int main() { return !LLVMGetGlobalContext() || clang::getClangFullVersion().empty()'
+        ' || !ZSTD_versionNumber(); }\n'
+    ), text=True)
+    run([probe])
 
     # 1. Clone & patch Mesa @ 85fda3b for Darwin PanVK v11
     print("=== [1/4] Cloning & Patching Mesa PanVK v11 ===", flush=True)
@@ -138,7 +153,7 @@ def main():
         "-Dopengl=false", "-Dgles1=disabled", "-Dgles2=disabled",
         "-Dmesa-clc=enabled", "-Dinstall-mesa-clc=true",
         "-Dprecomp-compiler=enabled", "-Dinstall-precomp-compiler=true",
-        "-Dllvm=enabled", "-Dshared-llvm=disabled",
+        "-Dllvm=enabled", "-Dshared-llvm=enabled",
         "-Dxmlconfig=disabled", "-Dlibunwind=disabled", "-Dzstd=disabled", "-Dexpat=disabled",
         "-Dbuildtype=release",
     ], env=host_env)

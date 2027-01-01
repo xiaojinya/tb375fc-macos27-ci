@@ -2,6 +2,10 @@
 
 ## 2027-01-01 Wave 2 CI 复核
 
+- 本地已改用共享 LLVM 和 clang-cpp 构建 Mesa 本机工具。上轮日志 `logs/gh_run_53100671658_164432759078.log:592` 确认找到 clang-cpp，静态模式仍选择分拆库。新增的 C++ 预检在 WSL LLVM 18 编译和运行通过，见 `logs/wave2_shared_llvm_check.log`。Homebrew LLVM 23 实跑待验证。
+
+- [Run 53100671658](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53100671658) 对应双远端 main 提交 `39704c3`。最小 Rust/C FFI 的 arm64e 链接和回调内 braaz 检查通过，见 `logs/gh_run_53100671658_164432758838.log:122`。PanVK 已通过 zstd 预检，两个本机工具链接完成，mesa_clc 仍缺少 libclangCodeGen.a 引用的四个 llvm::abi 符号，见 `logs/gh_run_53100671658_164432759078.log:1404`。尚未进入交叉构建。
+
 - 本地已修订 Run 53099409473 的两处失败。为本机 LLVM 链接添加 Homebrew zstd 库目录，提前检查 zstd、z 和 xml2 链接。两处 lipo 均改为文件在前，认证指令检查限定在回调函数内。本地语法和样例检查见 `logs/wave2_graphics_preflight.log`，macOS 实跑待确认。
 
 - 据用户交接，Run #16 已在本机 12 GiB `TB375FC` 裸机启动到 `macOS 27.3 (26C5035r)` 多用户文本控制台，仍待验证图形桌面。实机证据由用户指向 `backups/截图/`。本次复核范围为 Wave 2 CI。
