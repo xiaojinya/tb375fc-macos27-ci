@@ -62,7 +62,7 @@ jobs:
       - name: Compile and inspect NativeLegacyDisplay.o
         run: |
           set -euo pipefail
-          recipe="$PWD/framework/build/xnu/ios-obj/DEVELOPMENT_ARM64_T8122/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
+          recipe="$PWD/framework/build/xnu/ios-obj/DEVELOPMENT_ARM64_VMAPPLE/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
           python3 scripts/macos/build_tb375fc_macos27_desktop.py \
             --tree framework --mali-panvk mali-panvk --kc "$DISPLAY_KERNEL_COLLECTION" \
             --compile-record "$recipe" --legacy-display-object-only

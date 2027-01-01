@@ -2,7 +2,7 @@
 
 ## 2027-01-01 Wave 2 CI 复核
 
-- 新增 macos-15 独立显示对象工作流。它读取并核验 26C5035r 内核集合，使用公开 XNU 源码和 Apple T8122 编译配置准备编译记录，再单独编译 `NativeLegacyDisplay.o`。结果仅用于对象编译验证，TB375FC 内核链接和实机显示仍待验证。
+- 新增 macos-15 独立显示对象工作流。[首次运行](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53105945955) 的 26C5035r 内核集合哈希通过，T8122 编译配置在生成记录前触发 SPTM 配置检查，见 `logs/gh_run_53105945955_164449038447.log:4637`。工作流改用 Apple 公开的 VMAPPLE 配置准备独立编译记录。TB375FC 内核链接和实机显示仍待验证。
 
 - 本地新增独立显示对象编译入口 `--legacy-display-object-only`。它复用 26C5035r ABI 生成及 XNU 编译记录，产出原始 arm64e Mach-O 对象。本地替身验证通过，见 `logs/wave2_legacy_display_object_preflight.log`。工作区和 WSL 项目缓存尚未定位到实际内核集合与 XNU 编译记录，整文件编译待验证。
 

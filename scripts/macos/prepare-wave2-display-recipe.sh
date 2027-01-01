@@ -22,7 +22,7 @@ git clone --depth 1 --branch "$UNIXNU_XNU_TAG" https://github.com/apple-oss-dist
 test "$(git -C refer/xnu rev-parse HEAD)" = "$UNIXNU_XNU_COMMIT"
 git clone --shared refer/xnu .cache/xnu-work
 
-# Use Apple's T8122 configuration to obtain a compiler record. These patches
+# Use Apple's VMAPPLE configuration to obtain a compiler record. These patches
 # provide build flag propagation, a local SDK root and public header inputs.
 patches="$PWD/patches/xnu-12377"
 for patch in local-availability cxx-flag-dependencies external-archive-dependencies kernel-sdk-root optional-kernel-support-archive; do
@@ -36,11 +36,11 @@ touch "$UNIXNU_PATCH_LIST"
 
 # Keep the upstream runner's SDK/header setup and use the public Apple machine
 # configuration for this compile test.
-sed -e 's/BCM2837/T8122/g' -e 's/bcm2837/t8122/g' \
+sed -e 's/BCM2837/VMAPPLE/g' -e 's/bcm2837/vmapple/g' \
     -e 's/ -Wno-unnecessary-virtual-specifier//g' \
     scripts/build-xnu-4k-baseline.sh > scripts/.display-xnu-baseline.sh
 
-record=build/xnu/ios-obj/DEVELOPMENT_ARM64_T8122/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json
+record=build/xnu/ios-obj/DEVELOPMENT_ARM64_VMAPPLE/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json
 set +e
 bash scripts/.display-xnu-baseline.sh
 status=$?
