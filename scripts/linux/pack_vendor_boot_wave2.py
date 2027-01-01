@@ -257,7 +257,7 @@ def main():
         "-v serial=0 vc-text=1 debug=0x14e timebase-hz=24000000 keepsyms=1 wdt=-1 "
         "use_contiguous_hint=0 kt_fixed_zones=120 -no_slto_panic "
         "sched_preemption_disable_debug_mode=0 interrupt-masked-debug-mode=0 "
-        "validation_disables=0x11040 timeouts_are_fatal=0 "
+        "validation_disables=0x11040 timeouts_are_fatal=0 serverperfmode=1 "
         "vm_compressor=2 vm_compression_limit=524288 aicr=2500 "
         "mali=4 gpu-addon=1 gpu-bundle-system=1 disp-hz=120 vsync=120 fb-half=2 "
         "offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-pm=1 offline-legacy-phase=4 "
@@ -265,7 +265,7 @@ def main():
         "acm_fastsim=1 apfs-boot-shim=1 tbroot=1 tb_unverified=1 tb_skip_ignition=1 dyld-align16k=1 "
         "tbroot_lba=14400000 tbroot_blocks=3538432 tbroot_uuid=84581E99-85BE-4957-AC53-2947E887B3E4 "
         "tbsys_lba=18000000 tbsys_blocks=712192 tbsys_uuid=6678E466-2F88-4C56-9408-DC7361BAA0BA "
-        "offline-apfs-load=1"
+        "offline-apfs-load=1 offline-iogpu-load=1 no-lc=1"
     )
     assert len(boot_args) < 960, f"boot_args too long: {len(boot_args)}"
     xnulz_c = xnulz_build / "XnuLzPkg/Application/XnuLz/XnuLz.c"

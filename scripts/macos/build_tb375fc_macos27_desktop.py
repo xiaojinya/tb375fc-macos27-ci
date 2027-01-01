@@ -487,7 +487,18 @@ def prepare_legacy_display_source(source: Path, output: Path):
         for _, old, new in DISPLAY_CONTROL_SLOTS.values()
     ]
     replacements.append(("uint32_t colorRemapMode=6;",
-                         "DisplayColorRemapMode colorRemapMode = static_cast<DisplayColorRemapMode>(6);"))
+                         "DisplayColorRemapMode colorRemapMode = static_cast<DisplayColorRemapMode>(0);"))
+    replacements.append((
+        '            done=setProperty("DisplayAttributes",attributes) && setProperty("Transport",transport) && setProperty("ColorElements",colors) &&\n'
+        '                 setProperty("TimingElements",timings) && setProperty("IOMFBMaxSrcPixels",source) && setProperty("IOMFBScalingLimits",scaling);',
+        '            done=setProperty("DisplayAttributes",attributes) && setProperty("Transport",transport) && setProperty("ColorElements",colors) &&\n'
+        '                 setProperty("TimingElements",timings) && setProperty("PreferredTimingElements",timings) &&\n'
+        '                 setDigitalOutMode(kDisplayColorID,kDisplayTimingID)==kIOReturnSuccess &&\n'
+        '                 setProperty("IOMFBMaxSrcPixels",source) && setProperty("IOMFBScalingLimits",scaling) &&\n'
+        '                 setProperty("IOMFBSupportsRotation",kOSBooleanFalse) && setProperty("SupportsRotation",kOSBooleanFalse) &&\n'
+        '                 setProperty("IOMFBDisableFlip",kOSBooleanTrue) &&\n'
+        '                 setProperty("NativeSandboxGrantProcess","backboardd,WindowServer,corebrightnessd");',
+    ))
     for old, new in replacements:
         if text.count(old) != 1:
             raise ValueError(f"Expected one display ABI definition in {source}: {old}")
@@ -641,6 +652,17 @@ def main():
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_opens;', 'static volatile uint32_t tb375fc_aks_opens = 0;')
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_calls;', 'static volatile uint32_t tb375fc_aks_calls = 0;')
     glue_src_txt = glue_src_txt.replace('extern "C" volatile uint32_t tb375fc_aks_refused;', 'static volatile uint32_t tb375fc_aks_refused = 0;')
+    glue_src_txt = glue_src_txt.replace(
+        'extern "C" void native_legacy_client_enter(task_t, uint32_t type) {\n'
+        '    uint64_t n = __atomic_add_fetch(&native_legacy_clients, 1, __ATOMIC_RELAXED);\n'
+        '    if (n <= 12) IOLog("M3-DISP-EVENT: newUserClient #%llu type=%u\\n", (unsigned long long)n, type);',
+        'extern "C" { void proc_selfname(char *, int); int proc_selfpid(void); }\n'
+        'extern "C" void native_legacy_client_enter(task_t, uint32_t type) {\n'
+        '    uint64_t n = __atomic_add_fetch(&native_legacy_clients, 1, __ATOMIC_RELAXED);\n'
+        '    char pname[24] = {}; proc_selfname(pname, sizeof(pname));\n'
+        '    if (n <= 12) IOLog("M3-DISP-EVENT: newUserClient #%llu type=%u proc=%s[%d]\\n", (unsigned long long)n, type, pname, proc_selfpid());',
+        1,
+    )
     glue_src_txt += (
         '\n// Stubs for upstream UniXNU NativeGOPPresenter.cpp (8d507ace) GPU-scanout hooks (unused under offline-legacy-cpu-present=1)\n'
         'extern "C" void native_legacy_gpu_bind(void *, IOService *) {}\n'
@@ -704,7 +726,9 @@ def main():
         "        }\n"
         "    }\n"
         "}\n"
-        "IOReturn AGXAccelerator::newUserClient(task_t, void *, UInt32, OSDictionary *, IOUserClient **handler) {\n"
+        "IOReturn AGXAccelerator::newUserClient(task_t, void *, UInt32 type, OSDictionary *, IOUserClient **handler) {\n"
+        "    char proc[24] = {}; proc_selfname(proc, sizeof(proc));\n"
+        "    IOLog(\"AGXAccelerator: newUserClient type=%u by %s[%d]\\n\", (unsigned)type, proc, proc_selfpid());\n"
         "    if (handler) *handler = nullptr;\n"
         "    return kIOReturnUnsupported;\n"
         "}\n"
@@ -795,10 +819,19 @@ def main():
         "    accel->setProperty(\"IOGLESDefaultUseMetal\", kOSBooleanTrue);\n"
         "    accel->setProperty(\"BuiltIn\", kOSBooleanTrue);\n"
         "    accel->setProperty(\"IOAccelIndex\", 0ULL, 32);\n"
+        "    accel->setProperty(\"model\", \"ARM Mali-G615\");\n"
         "    accel->setProperty(\"NativeSandboxGrantAll\", kOSBooleanTrue);\n"
         "    if (accel->attach(root) && accel->start(root)) {\n"
         "        accel->registerService();\n"
-        "        IOLog(\"AGXAccelerator: PUBLISHED (IOAccelerator -> MetalPluginName=NativeAdrenoMetal)\\n\");\n"
+        "        uint32_t mcnt = 0;\n"
+        "        if (OSDictionary *m = IOService::serviceMatching(\"IOAccelerator\")) {\n"
+        "            if (OSIterator *it = IOService::getMatchingServices(m)) {\n"
+        "                while (it->getNextObject()) ++mcnt;\n"
+        "                it->release();\n"
+        "            }\n"
+        "            m->release();\n"
+        "        }\n"
+        "        IOLog(\"AGXAccelerator: PUBLISHED (IOAccelerator -> MetalPluginName=NativeAdrenoMetal, matchCount=%u)\\n\", mcnt);\n"
         "    } else {\n"
         "        IOLog(\"AGXAccelerator: attach/start FAILED\\n\");\n"
         "        accel->detach(root); accel->release();\n"
