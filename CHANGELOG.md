@@ -2,6 +2,12 @@
 
 ## 2027-01-01 Wave 2 CI 复核
 
+- 增加独立显示对象的 macos-15 工作流及公开 XNU 编译记录准备脚本。
+
+- 增加 `--legacy-display-object-only`，独立编译显示驱动并验证 Mach-O 架构，本地验证见 `logs/wave2_legacy_display_object_preflight.log`。
+
+- `e822c1e` 已推送到两个 main。[独立验证](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53104004941) 两项均通过，独立 PanVK dylib 已下载且通过本地哈希及架构验证。
+
 - 独立 PanVK 工作流增加 dylib、SHA256SUMS 和源码提交记录的归档步骤。本地预检见 `logs/wave2_panvk_artifact_preflight.log`。
 
 - `ecdb577` 已推送至两个 main。[独立验证](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53102731983) 两项均通过，确认共享 LLVM 修复了 mesa_clc 链接，成功交叉编译 arm64e PanVK 动态库。

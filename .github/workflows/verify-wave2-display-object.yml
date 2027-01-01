@@ -1,0 +1,71 @@
+name: Verify standalone NativeLegacyDisplay object
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  display-object:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 8d507acef18c003e276199af3a72edecf27fa881
+          path: framework
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: sdljwk/tb375fc-unixnu-ci
+          ref: 35d97dcbf1411ca0cf137b71f4150a9306a6d761
+          path: device
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: liimagination/UniXNU-tb375fc
+          ref: 200084e88e30224d09bc71755975a9e5ffff2b10
+          path: mali-panvk
+          persist-credentials: false
+
+      - name: Select Xcode and install host tools
+        run: |
+          set -euo pipefail
+          xcode_app=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "DEVELOPER_DIR=$xcode_app/Contents/Developer" >> "$GITHUB_ENV"
+          if ! command -v unifdef >/dev/null; then
+            brew install unifdef
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Fetch and hash the 26C5035r kernel collection
+        working-directory: framework
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/device
+        run: |
+          set -euo pipefail
+          kc=$(./unixnu ipsw --os macos-27 fetch KernelCache | tail -n 1)
+          test -f "$kc"
+          printf '%s  %s\n' d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9 "$kc" | shasum -a 256 -c
+          echo "DISPLAY_KERNEL_COLLECTION=$kc" >> "$GITHUB_ENV"
+
+      - name: Prepare public XNU headers and a Clang compile record
+        working-directory: framework
+        run: |
+          set -euo pipefail
+          bash ../scripts/macos/prepare-wave2-display-recipe.sh
+
+      - name: Compile and inspect NativeLegacyDisplay.o
+        run: |
+          set -euo pipefail
+          recipe="$PWD/framework/build/xnu/ios-obj/DEVELOPMENT_ARM64_T8122/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
+          python3 scripts/macos/build_tb375fc_macos27_desktop.py \
+            --tree framework --mali-panvk mali-panvk --kc "$DISPLAY_KERNEL_COLLECTION" \
+            --compile-record "$recipe" --legacy-display-object-only
+          object=framework/build/tb375fc-display-object/gop/NativeLegacyDisplay.o
+          xcrun otool -hv "$object"
+          shasum -a 256 "$object"

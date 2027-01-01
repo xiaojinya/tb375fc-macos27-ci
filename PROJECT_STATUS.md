@@ -2,6 +2,12 @@
 
 ## 2027-01-01 Wave 2 CI 复核
 
+- 新增 macos-15 独立显示对象工作流。它读取并核验 26C5035r 内核集合，使用公开 XNU 源码和 Apple T8122 编译配置准备编译记录，再单独编译 `NativeLegacyDisplay.o`。结果仅用于对象编译验证，TB375FC 内核链接和实机显示仍待验证。
+
+- 本地新增独立显示对象编译入口 `--legacy-display-object-only`。它复用 26C5035r ABI 生成及 XNU 编译记录，产出原始 arm64e Mach-O 对象。本地替身验证通过，见 `logs/wave2_legacy_display_object_preflight.log`。工作区和 WSL 项目缓存尚未定位到实际内核集合与 XNU 编译记录，整文件编译待验证。
+
+- [Run 53104004941](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53104004941)（双远端 main `e822c1e`）独立 PanVK 与认证 FFI 均通过。已下载归档并匹配 GitHub 归档哈希，核验源码版本和 arm64e Mach-O 动态库。产物位于 `artifacts/panvk-arm64e-53104004941-1/`，dylib 大小 20,701,720 B，SHA-256 为 `c517cde9ee4a74eaeee7e88adf521010cc0ff88c22707379b53b5e36d80ae972`。
+
 - 本地已为独立 PanVK 工作流添加已验证 dylib 的上传步骤，归档同时包含 SHA-256 和三项源码提交号。WSL 样例通过哈希复核、版本记录和修改后拒绝校验，见 `logs/wave2_panvk_artifact_preflight.log`。CI 上传待实跑。
 
 - 最新结果：[Run 53102731983](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53102731983)（双远端 main `ecdb577`）两项均通过。三项本机工具与 arm64e PanVK 动态库（20,701,720 B）均链接成功，见 `logs/gh_run_53102731983_164439128218.log:2770`。最小 FFI 样例通过架构及认证分支检查，见 `logs/gh_run_53102731983_164439127857.log:132`。工作流未上传动态库，尚无实机运行结果。

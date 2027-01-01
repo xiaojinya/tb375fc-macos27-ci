@@ -543,34 +543,47 @@ def main():
     ap.add_argument("--mali-panvk", type=Path, help="liimagination/UniXNU-tb375fc checkout")
     ap.add_argument("--sdljwk", type=Path, help="sdljwk/tb375fc-unixnu-ci checkout (for LegacyDisplayGlue)")
     ap.add_argument("--kc", type=Path, help="Decompressed macOS 27.3 kernelcache.release.mac17j")
-    ap.add_argument("--sync-pac", type=Path, help="Post-prelink mode: sync Tb375fcDummyEth PAC in prelinked kernel")
+    ap.add_argument("--compile-record", type=Path, help="Override the XNU IOPlatformExpert compile record")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--sync-pac", type=Path, help="Post-prelink mode: sync Tb375fcDummyEth PAC in prelinked kernel")
+    mode.add_argument("--legacy-display-object-only", action="store_true",
+                      help="Compile and validate NativeLegacyDisplay.o without building the driver archive")
     args = ap.parse_args()
 
     if args.sync_pac:
         sync_eth_pac_in_prelinked(args.sync_pac.resolve())
         return
 
+    required = ["--tree", "--mali-panvk", "--kc"]
+    if not args.legacy_display_object_only:
+        required.append("--sdljwk")
+    for option in required:
+        if getattr(args, option[2:].replace("-", "_")) is None:
+            ap.error(f"{option} is required for this build mode")
+
     tree = args.tree.resolve()
     mali_repo = args.mali_panvk.resolve()
-    sdljwk = args.sdljwk.resolve()
     kc_path = args.kc.resolve()
-    out = tree / "build/tb375fc-desktop"
-    out.mkdir(parents=True, exist_ok=True)
+    out = tree / "build" / ("tb375fc-display-object" if args.legacy_display_object_only else "tb375fc-desktop")
 
-    cxx_rec = json.loads((tree / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json").read_text().strip().rstrip(","))
-    clang_bin = cxx_rec["arguments"][0]
-    ios_sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
-    macosx_sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
-    objcopy = shutil.which("llvm-objcopy") or "/opt/homebrew/opt/llvm/bin/llvm-objcopy"
+    recipe = args.compile_record
+    if recipe is None:
+        recipe = tree / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
+    abi_plan = tree / "scripts/data/ioaccelerator-base-abi-26C5035r.json"
+    original_disp = mali_repo / "drivers/display/NativeLegacyDisplay.cpp"
+    missing = [str(path) for path in (recipe, abi_plan, kc_path, original_disp) if not path.is_file()]
+    if missing:
+        ap.error("missing build inputs:\n  " + "\n  ".join(missing))
+    cxx_rec = json.loads(recipe.read_text().strip().rstrip(","))
     osfmk_inc = str(tree / ".cache/xnu-work/osfmk")
 
-    plan = json.loads((tree / "scripts/data/ioaccelerator-base-abi-26C5035r.json").read_text())
+    plan = json.loads(abi_plan.read_text())
     slide = int(plan["collection_slide"], 16)
     kc_raw = kc_path.read_bytes()
 
     # 1. NativeLegacyDisplay (26C5035r 484-slot ABI) + NativeGOPPresenter + Glue
     gop_out = out / "gop"
-    gop_out.mkdir(exist_ok=True)
+    gop_out.mkdir(parents=True, exist_ok=True)
     _, bind_s, abs_s, legacy_slots = generate_legacy_abi_and_bindings(kc_raw, slide, gop_out)
 
     gop_incs = [
@@ -581,11 +594,26 @@ def main():
         "-DNATIVE_LEGACY_CANCEL_SWAPS=1",
         "-DNATIVE_LEGACY_DEFAULT_SURFACE=1",
     ]
-    original_disp = mali_repo / "drivers/display/NativeLegacyDisplay.cpp"
     disp_src = gop_out / original_disp.name
     prepare_legacy_display_source(original_disp, disp_src)
     disp_o = gop_out / "NativeLegacyDisplay.o"
     compile_from_recipe(cxx_rec, disp_src, disp_o, [*gop_incs, "-iquote", str(original_disp.parent)])
+    if args.legacy_display_object_only:
+        with disp_o.open("rb") as handle:
+            header = handle.read(16)
+        if len(header) != 16:
+            raise SystemExit(f"Incomplete Mach-O header: {disp_o}")
+        magic, cpu, subtype, filetype = struct.unpack("<IIII", header)
+        if (magic, cpu, subtype & 0xFFFFFF, filetype) != (0xFEEDFACF, 0x0100000C, 2, 1):
+            raise SystemExit(f"Expected an arm64e Mach-O object: {disp_o}")
+        print(f"Verified arm64e Mach-O display object: {disp_o}")
+        return
+
+    sdljwk = args.sdljwk.resolve()
+    clang_bin = cxx_rec["arguments"][0]
+    ios_sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
+    macosx_sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
+    objcopy = shutil.which("llvm-objcopy") or "/opt/homebrew/opt/llvm/bin/llvm-objcopy"
     disp_pac = align_object_pac(disp_o, "__ZTV19NativeLegacyDisplay", legacy_slots, IOMFB_BASE_PAC_FIXES)
     disp_late = make_late(objcopy, disp_pac, "NativeLegacyDisplay.cpp")
 
