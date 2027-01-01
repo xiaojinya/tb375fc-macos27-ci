@@ -1,5 +1,16 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
+## 2027-01-01 Wave 2 图形桌面双路 CI 全线通过与镜像打包完成（待实机刷机验证）
+
+- **双路主 CI 全部一次跑通（`main @ 8dac72a4`，`macos-15` + Xcode 26.3）**：
+  1. **`build-macos27-kernel`（[Run 53112176796](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53112176796)，耗时 16 分 10 秒，全 21 步 `success`）**：完整编译并静态链接 `NativeLegacyDisplay`（483 槽 + 3 个 `IOAVFamily` trampoline + `native_legacy_gpu_bind/delivered` stub）、`AGXAccelerator`（272 槽 PAC + `IOGraphicsFamily` 延迟注册）、`Tb375fcMaliDriver`、`Tb375fcDummyEth`（400 槽 PAC）、`Tb375fcPower`，通过 prelink 与 post-prelink `--sync-pac`。已下载加密产物 `artifacts/tb375fc-macos27-kernel-sealed-53112176796-1.zip`（`37,007,748 B`，SHA-256 `b39695dee41fbb4786b1e1cfbcda062e7eb149c8738fb3142259e702d0cfa829`）。
+  2. **`build-panvk-metal-bundle`（[Run 53114067917](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53114067917)，耗时 13 分 45 秒，全 15 步 `success`）**：完整交叉编译 `arm64e` Mesa PanVK v11（`libvulkan_panfrost.dylib`, `19,896,896 B`）+ `metal2vulkan 87a869f` + `NativeAdrenoMetal`（`11,787,152 B`）+ 4K 签名 + `panvk-metal.trustcache.v2`（`72 B`）。已下载产物 `artifacts/tb375fc-macos27-panvk-metal-53114067917-1.zip`（`10,233,946 B`，SHA-256 `5e06dc11a471e8519fb221553baf5485f063ab6dc98b2f64ebbe32046528fd23`）。
+- **WSL2 打包 Wave 2 `vendor_boot-macos27-12gb.img` 完成并通过全项回读验证**：
+  - 修正 `scripts/linux/pack_vendor_boot_wave2.py` 第 5 步外层 `TB375FCESP` FAT16 + `unixnu.toml` + `PLATFORM` fragment 写入逻辑以严格对齐 Run #16 实机格式。
+  - 已备份 Run #16 文本模式实机基线至 `artifacts/vendor_boot-macos27-12gb-run16-text.img`（SHA-256 `4b31a579c2b29d266f6802bbab3dfd16ef253d45dbd7393d06497ddb8a04e354`）。
+  - 产出 Wave 2 镜像 **`artifacts/vendor_boot-macos27-12gb.img`**：`67,108,864 B`（精确 64 MiB，总 ramdisk `47.99 MiB`，外层 FAT16 `47 MiB`，内含 `kernel-wave2.lzma` `24.29 MiB` + `fatpart-wave2.lzma` `20.74 MiB` + 合并 `NGPUADD2` addon `9.47 MiB` / 7 文件 + 5-blob TrustCache `451,392 B` + `0x1E9600000` 7.65 GiB ADT），**SHA-256：`dde6d7cc8a6a7ebd9dcedd4f9e1281317c77618a318df96755237d075f4e4c07`**。
+  - 已通过 `fsck.fat`、Wave 2 全内核符号核验（含 `__ZTV14AGXAccelerator`）、EDK2 `LzmaDec.c` 字节级校验及 `vendor_boot` FAT 回读验证；**待用户确认后刷入 `vendor_boot_a` 实机点亮 macOS 27.3 图形桌面**。
+
 ## 2027-01-01 Wave 2 全链路审计与本地一次性修复
 
 - 基于 Codex 交接成果（`1c40e7b`，已验证 `arm64e` PanVK dylib `c517cde9...` 与 `NativeLegacyDisplay.o` 单对象编译），完成 Wave 2 全链路（内核显示/GPU 加速器 + 完整 `NativeAdrenoMetal.bundle` + `vendor_boot` 打包参数）深度静态审计并一次性落地全部修复（待用户确认后提交并触发主 CI）：

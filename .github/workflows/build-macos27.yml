@@ -180,6 +180,18 @@ jobs:
           echo "../xnu-12377/tb375fc-iouserclient-sandbox-grant-all.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
           echo "../xnu-12377/tb375fc-desktop-kern-exec.patch" >> profiles/os/macos-27.3-26C5035r/patches/xnu/series
 
+          # Defer tb375fc_mali_probe() out of Tb375fcUfs.cpp (runs before mountroot/gpuaddon,
+          # causing 'mali_csffw.bin missing; HW regs ready but MCU offline' and latching started=true).
+          # kern_exec.c invokes tb375fc_mali_probe() right after NGPUADD2 unpacks /private/var/ngpu/mali_csffw.bin.
+          python3 - ../device/package/Tb375fcUfs.cpp <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          old = "    tb375fc_mali_probe();\n"
+          assert old in s, "tb375fc_mali_probe() call not found in Tb375fcUfs.cpp"
+          p.write_text(s.replace(old, "    /* deferred to kern_exec.c after NGPUADD2 unpacks /private/var/ngpu/mali_csffw.bin */\n", 1))
+          PY
+
           # Add weak defaults for macOS 27.3 exit-trace and ArmCpu idle hooks to Tb375fcStubs.c
           cat >> ../device/package/Tb375fcStubs.c <<'EOF'
 

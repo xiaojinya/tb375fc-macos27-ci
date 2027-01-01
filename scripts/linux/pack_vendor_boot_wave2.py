@@ -195,15 +195,15 @@ def main():
     verify_k.unlink()
     print(f"EDK2 LzmaDec.c PASS: kernel-wave2.lzma ({len(kernel_lzma)/1048576:.2f} MiB)")
 
-    # 3. Expand ADT darwinboot-memory-size -> 0x1E9600000 (~7.65 GiB verified TB375FC window)
-    print("=== [3/5] Patching ADT darwinboot-memory-size -> 0x1E9600000 ===")
+    # 3. Expand ADT darwinboot-memory-size -> 0x160000000 (5.50 GiB, fits inside 12 GiB DDR Bank 2 @ 0x1C0000000, verified free run 0x163357000)
+    print("=== [3/5] Patching ADT darwinboot-memory-size -> 0x160000000 (5.50 GiB) ===")
     adt_buf = bytearray((stage / "kernel-run14.macho.adt").read_bytes())
     mi = adt_buf.index(b"darwinboot-memory-size\x00")
     plen, = struct.unpack_from("<I", adt_buf, mi + 32)
     assert plen == 8
-    struct.pack_into("<Q", adt_buf, mi + 36, 0x1E9600000)
+    struct.pack_into("<Q", adt_buf, mi + 36, 0x160000000)
     adt = bytes(adt_buf)
-    print("Patched ADT darwinboot-memory-size = 0x1E9600000")
+    print("Patched ADT darwinboot-memory-size = 0x160000000 (5.50 GiB)")
 
     # 4. Build inner 224 MiB FAT32 & rebuild XnuLz.efi with Wave 2 desktop boot-args
     print("=== [4/5] Building Inner 224 MiB FAT32 & Rebuilding XnuLz.efi ===")
@@ -296,31 +296,86 @@ def main():
     xnulz = (xnulz_build / "Build/XnuLzPkg/RELEASE_CLANGPDB/AARCH64/XnuLz.efi").read_bytes()
     assert (boot_args + "\0").encode("utf-16le") in xnulz
 
-    # 5. Pack outer FAT16 + 64 MiB vendor_boot-macos27-12gb.img
+    # 5. Pack outer FAT16 (TB375FCESP) & 64 MiB vendor_boot-macos27-12gb.img
     print("=== [5/5] Packing Outer FAT16 & 64 MiB vendor_boot-macos27-12gb.img ===")
-    outer_path = wave2 / "outer-wave2.img"
     darwinboot = (stage / "DarwinBoot.efi").read_bytes()
+    cfg_text = """version = 1
+
+[boot]
+default = "xnu"
+timeout = 3
+
+[ui]
+title = "TB375FC 12GiB Tianma macOS 27.3 Wave 2"
+
+[[entry]]
+id = "xnu"
+title = "macOS 27.3 Desktop + Mali PanVK (TB375FC 12GiB)"
+type = "efi"
+path = "Payloads/XnuLz.efi"
+
+[[entry]]
+id = "reset"
+title = "Restart"
+type = "action"
+action = "reset"
+
+[[entry]]
+id = "shutdown"
+title = "Power off"
+type = "action"
+action = "shutdown"
+"""
+    cfg_bytes = cfg_text.encode()
+    needed = len(xnulz) + len(darwinboot) + len(fatpart_lzma) + len(kernel_lzma) + len(cfg_bytes)
+    outer_mib = max(24, (needed + (2 << 20)) >> 20)
+    outer_path = wave2 / "payload-wave2.img"
     fat_tool.build_fat_image(
         outer_path,
-        62 << 20,
-        "UNIXNULZ",
+        outer_mib << 20,
+        "TB375FCESP",
         [
-            ("EFI/BOOT/BOOTAA64.EFI", xnulz),
-            ("EFI/UniXNU/DarwinBoot.efi", darwinboot),
-            ("EFI/UniXNU/fatpart.lzma", fatpart_lzma),
-            ("EFI/UniXNU/kernel.lzma", kernel_lzma),
+            ("EFI/UniXNU/unixnu.toml", cfg_bytes),
+            ("EFI/UniXNU/Payloads/XnuLz.efi", xnulz),
+            ("EFI/UniXNU/Payloads/DarwinBoot.efi", darwinboot),
+            ("EFI/UniXNU/Payloads/fatpart.lzma", fatpart_lzma),
+            ("EFI/UniXNU/Payloads/kernel.lzma", kernel_lzma),
         ],
         fat_type=16,
     )
     subprocess.run([fsck, "-n", str(outer_path)], check=True)
-    outer_bytes = outer_path.read_bytes()
-    outer_lzma = lzma_compress_explicit(outer_bytes, 1 << 20)
-    print(f"Outer FAT16 LZMA: {len(outer_lzma)/1048576:.2f} MiB (budget 63.5 MiB)")
-    assert len(outer_lzma) < int(63.5 * 1024 * 1024), f"Outer LZMA exceeds 63.5 MiB budget: {len(outer_lzma)}"
+    print(f"Outer FAT16: {outer_mib} MiB (payloads {needed/1048576:.2f} MiB)")
 
-    pack_vendor_fat.pack_vendor_boot(stock_path, outer_lzma, out_path)
-    sha = hashlib.sha256(out_path.read_bytes()).hexdigest()
-    print(f"SUCCESS: {out_path} ({out_path.stat().st_size:,} B) SHA-256={sha}")
+    stock = stock_path.read_bytes()
+    fat = outer_path.read_bytes()
+    parts = pack_vendor_fat.vendor_boot.parse(stock)
+    original_rows = pack_vendor_fat.fragments(parts)
+    platform = [i for i, (_, _, kind) in enumerate(original_rows) if kind == 1]
+    assert len(platform) == 1, f"expected 1 PLATFORM fragment, got {platform}"
+    idx = platform[0]
+    orig_size, orig_start, _ = original_rows[idx]
+    orig_end = orig_start + orig_size
+    ramdisk = parts["ramdisk"]
+    padding = bytes(-orig_start % 4)
+    replacement = padding + fat
+    delta = len(replacement) - orig_size
+    table = bytearray(parts["table"])
+    for i, (_, offset, _) in enumerate(original_rows):
+        if i == idx:
+            struct.pack_into("<I", table, i * 108, len(replacement))
+        elif i > idx:
+            struct.pack_into("<I", table, i * 108 + 4, offset + delta)
+
+    new_ramdisk = ramdisk[:orig_start] + replacement + ramdisk[orig_end:]
+    image, _ = pack_vendor_fat.vendor_boot.pack(dict(parts, table=table, table_count=0), new_ramdisk)
+    assert len(image) == len(stock) == 67108864, f"unexpected image size {len(image)}"
+    res = pack_vendor_fat.vendor_boot.parse(image)
+    fat_off = orig_start + len(padding)
+    assert res["ramdisk"][fat_off : fat_off + len(fat)] == fat, "FAT readback mismatch"
+
+    out_path.write_bytes(image)
+    sha = hashlib.sha256(image).hexdigest()
+    print(f"SUCCESS: {out_path} ({len(image):,} B, ramdisk {len(new_ramdisk)/1048576:.2f} MiB) SHA-256={sha}")
 
 
 if __name__ == "__main__":

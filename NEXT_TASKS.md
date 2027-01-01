@@ -12,8 +12,9 @@
 - [x] 增加独立显示对象编译入口并通过本地替身验证。
 - [x] 使用哈希校验后的 26C5035r 内核集合和 VMAPPLE XNU 编译记录编译完整显示对象，Run 53106478074 通过。
 - [x] 完成 Wave 2 全链路静态审计并一次性落地全部修复（`483` 槽 + 3 个 `IOAVFamily` trampoline + 5 处反汇编实证结构体偏移 + `AGXAccelerator : public IOAccelerator` + 完整 `arm64e-apple-darwin` `NativeAdrenoMetal.bundle` 构建 + `gpu-addon=1` / `offline-legacy-*` 打包启动参数），本地 7 项静态预检全部通过。
-- [ ] 待用户确认后 `git commit / push` 至 Gitea 与 GitHub，运行 `.github/workflows/build-macos27.yml` 一次性产出 Wave 2 图形内核与完整 `NativeAdrenoMetal.bundle`。
-- [ ] 两路主 CI 产物下载核验通过后，在 WSL2 运行 `scripts/linux/pack_vendor_boot_wave2.py` 打包 `artifacts/vendor_boot-macos27-12gb.img`，校验体积（< 64 MiB）与 SHA-256，待用户确认后再刷机。
+- [x] 提交并推送 `5c5a90d`、`8dac72a` 至 Gitea 与 GitHub，串行跑通 Wave 2 双路主 CI：`build-macos27-kernel`（Run `53112176796`）与 `build-panvk-metal-bundle`（Run `53114067917`），产物已下载核验。
+- [x] 修正 `scripts/linux/pack_vendor_boot_wave2.py` 第 5 步外层 `TB375FCESP` 封装并在 WSL2 完成打包，产出 `artifacts/vendor_boot-macos27-12gb.img`（`67,108,864 B`，ramdisk `47.99 MiB`，SHA-256 `dde6d7cc8a6a7ebd9dcedd4f9e1281317c77618a318df96755237d075f4e4c07`），已备份 Run #16 基线 `vendor_boot-macos27-12gb-run16-text.img`。
+- [ ] **待用户确认**：(1) 将 `scripts/linux/pack_vendor_boot_wave2.py` 与进度文档提交并推送到 Gitea/GitHub；(2) 使用 `fastboot flash vendor_boot_a artifacts/vendor_boot-macos27-12gb.img` 刷入实机验证 macOS 27.3 图形桌面点亮与 Mali-G615 PanVK 硬件加速。
 
 ---
 
