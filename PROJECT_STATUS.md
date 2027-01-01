@@ -2,6 +2,10 @@
 
 ## 2027-01-01 Wave 2 CI 复核
 
+- 本地已为独立 PanVK 工作流添加已验证 dylib 的上传步骤，归档同时包含 SHA-256 和三项源码提交号。WSL 样例通过哈希复核、版本记录和修改后拒绝校验，见 `logs/wave2_panvk_artifact_preflight.log`。CI 上传待实跑。
+
+- 最新结果：[Run 53102731983](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53102731983)（双远端 main `ecdb577`）两项均通过。三项本机工具与 arm64e PanVK 动态库（20,701,720 B）均链接成功，见 `logs/gh_run_53102731983_164439128218.log:2770`。最小 FFI 样例通过架构及认证分支检查，见 `logs/gh_run_53102731983_164439127857.log:132`。工作流未上传动态库，尚无实机运行结果。
+
 - 本地已改用共享 LLVM 和 clang-cpp 构建 Mesa 本机工具。上轮日志 `logs/gh_run_53100671658_164432759078.log:592` 确认找到 clang-cpp，静态模式仍选择分拆库。新增的 C++ 预检在 WSL LLVM 18 编译和运行通过，见 `logs/wave2_shared_llvm_check.log`。Homebrew LLVM 23 实跑待验证。
 
 - [Run 53100671658](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53100671658) 对应双远端 main 提交 `39704c3`。最小 Rust/C FFI 的 arm64e 链接和回调内 braaz 检查通过，见 `logs/gh_run_53100671658_164432758838.log:122`。PanVK 已通过 zstd 预检，两个本机工具链接完成，mesa_clc 仍缺少 libclangCodeGen.a 引用的四个 llvm::abi 符号，见 `logs/gh_run_53100671658_164432759078.log:1404`。尚未进入交叉构建。

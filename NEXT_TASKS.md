@@ -6,8 +6,9 @@
 - [x] 核对 Mesa `85fda3b` 的目标条件以及 Darwin 补丁上下文，修订目标发现与交叉配置。
 - [x] 根据 [Run 53099409473](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53099409473) 修订本机 zstd 链接路径和两处 lipo 参数顺序，本地检查记录见 `logs/wave2_graphics_preflight.log`。
 - [x] 已重跑独立验证，见 Run 53100671658。最小 FFI 静态检查通过。
-- [ ] 在 macos-15 验证共享 LLVM、clang-cpp 预检和 mesa_clc 实际链接，确认上次四项未定义引用是否消失。
-- [ ] 用 macOS SDK 构建独立 PanVK dylib 和显示驱动全量对象，核对三项真实 Mesa 工具及最终内核链接。
+- [x] Run 53102731983 在 macos-15 通过共享 LLVM 预检、三个本机工具链接及独立 arm64e PanVK 构建。
+- [x] 为独立 PanVK 增加产物归档、哈希与源码版本记录，本地预检通过。
+- [ ] 确认提交、推送后重跑，下载独立 PanVK 归档并复算 SHA-256。显示驱动全量对象和最终内核链接仍待验证。
 - [ ] 在兼容的 arm64e 环境执行签名回调的加载测试。Apple 链接和反汇编验证已通过。
 - [ ] 两路构建和产物核验完成后再进入镜像打包。提交、推送及刷机须先获用户确认。
 

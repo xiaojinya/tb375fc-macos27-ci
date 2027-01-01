@@ -2,6 +2,10 @@
 
 ## 2027-01-01 Wave 2 CI 复核
 
+- 独立 PanVK 工作流增加 dylib、SHA256SUMS 和源码提交记录的归档步骤。本地预检见 `logs/wave2_panvk_artifact_preflight.log`。
+
+- `ecdb577` 已推送至两个 main。[独立验证](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53102731983) 两项均通过，确认共享 LLVM 修复了 mesa_clc 链接，成功交叉编译 arm64e PanVK 动态库。
+
 - 为 PanVK 的本机编译工具启用共享 LLVM，增加调用 Clang、LLVM 和 zstd 的链接与运行预检。WSL LLVM 18 样例通过，见 `logs/wave2_shared_llvm_check.log`。
 
 - `39704c3` 已推送至两个 main。[独立 CI 复跑](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53100671658) 的认证 FFI 检查通过，PanVK 在本机 mesa_clc 链接阶段报告四个 llvm::abi 未定义符号。

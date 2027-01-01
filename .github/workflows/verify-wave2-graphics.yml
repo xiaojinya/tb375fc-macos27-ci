@@ -46,6 +46,28 @@ jobs:
           xcrun lipo "$dylib" -verify_arch arm64e
           xcrun otool -hv "$dylib"
 
+      - name: Record PanVK checksum and source revisions
+        run: |
+          set -euo pipefail
+          mali_commit="$(git -C mali-panvk rev-parse HEAD)"
+          mesa_commit="$(git -C "$RUNNER_TEMP/panvk-work/mesa-src" rev-parse HEAD)"
+          cd "$RUNNER_TEMP/panvk-out"
+          shasum -a 256 libvulkan_panfrost.dylib > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+          printf 'project=%s\nmesa=%s\nmali_panvk=%s\nrun=%s\nattempt=%s\n' \
+            "$GITHUB_SHA" "$mesa_commit" "$mali_commit" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build-info.txt
+
+      - name: Upload standalone PanVK
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-arm64e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/panvk-out/libvulkan_panfrost.dylib
+            ${{ runner.temp }}/panvk-out/SHA256SUMS
+            ${{ runner.temp }}/panvk-out/build-info.txt
+          if-no-files-found: error
+          retention-days: 7
+
   authenticated-ffi:
     runs-on: macos-15
     timeout-minutes: 30
