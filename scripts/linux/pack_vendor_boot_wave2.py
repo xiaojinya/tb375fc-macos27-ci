@@ -81,8 +81,6 @@ def pack_ngpuadd2(entries: list[tuple[str, int, bytes]]) -> bytes:
         enc = rel.encode("utf-8") + b"\0"
         assert len(enc) <= 160, f"NGPUADD2 path too long: {rel}"
         packed = zlib.compress(data, 6)
-        if len(packed) >= len(data):
-            packed = data
         body += struct.pack("<IIQQ", len(enc), mode, len(data), len(packed))
         body += pad8(enc)
         body += pad8(packed)
