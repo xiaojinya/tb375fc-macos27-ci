@@ -51,6 +51,25 @@ NAMED_LEGACY_SLOTS = {
     479: ("applyStateRequest", "IOReturn applyStateRequest(const OriginalLegacyStateRequest *request, bool immediate)"),
 }
 
+# The pinned driver uses the host-port spellings. Match the macOS declarations
+# and their linker symbols when preparing the source for 26C5035r.
+DISPLAY_CONTROL_SLOTS = {
+    289: ("__ZN25IOMobileFramebufferLegacy18set_display_deviceEj",
+          "setDisplayDevice(uint32_t)", "set_display_device(uint32_t)"),
+    291: ("__ZN25IOMobileFramebufferLegacy20set_digital_out_modeEjj",
+          "setDigitalOutMode(uint32_t colorID,uint32_t timingID)",
+          "set_digital_out_mode(uint32_t colorID, uint32_t timingID)"),
+    307: ("__ZN25IOMobileFramebufferLegacy15set_gamma_tableEP15IOMFBGammaTable",
+          "setGammaTable(void *)", "set_gamma_table(IOMFBGammaTable *)"),
+    312: ("__ZN25IOMobileFramebufferLegacy20set_color_remap_modeE21DisplayColorRemapMode",
+          "setColorRemapMode(uint32_t mode)", "set_color_remap_mode(DisplayColorRemapMode mode)"),
+    313: ("__ZNK25IOMobileFramebufferLegacy20get_color_remap_modeEP21DisplayColorRemapMode",
+          "getColorRemapMode(uint32_t *mode)", "get_color_remap_mode(DisplayColorRemapMode *mode) const"),
+    343: ("__ZN25IOMobileFramebufferLegacy21swap_set_color_matrixEP21IOMFBColorFixedMatrix24IOMFBColorMatrixFunctionj",
+          "swapSetColorMatrix(void *,uint32_t,uint32_t)",
+          "swap_set_color_matrix(IOMFBColorFixedMatrix *, IOMFBColorMatrixFunction, uint32_t)"),
+}
+
 # Verified 26C5035r mangled symbols for IOSurface / IOMFB helper trampolines
 LEGACY_HELPER_SYMS = {
     "_native_legacy_iosurface_create": "__ZN13IOSurfaceRoot13createSurfaceEP4taskP12OSDictionary",
@@ -166,6 +185,9 @@ def generate_legacy_abi_and_bindings(
     nslots = (mvtv_va - vptr) // 8
     assert nslots == 484, f"Expected 484 IOMobileFramebufferLegacy slots in 26C5035r, got {nslots}"
     slots = read_vtable_slots(kc_raw, base_va, va_to_off, vptr, nslots)
+    for idx, (sym, _, _) in DISPLAY_CONTROL_SLOTS.items():
+        if all_syms.get(sym) != slots[idx][0]:
+            raise ValueError(f"26C5035r display slot {idx} does not resolve to {sym}")
 
     # 1. Generate OriginalLegacyFramebufferABI.h (26C5035r exact offsets & 484-slot vtable)
     hdr_lines = [
@@ -176,6 +198,10 @@ def generate_legacy_abi_and_bindings(
         "#include <string.h>",
         "",
         "struct OriginalLegacySwapRequest;",
+        "struct IOMFBGammaTable;",
+        "struct IOMFBColorFixedMatrix;",
+        "enum DisplayColorRemapMode : uint32_t;",
+        "enum IOMFBColorMatrixFunction : uint32_t;",
         "struct OriginalLegacyStateRequest {",
         "    uint32_t skipFirst;",
         "    uint32_t firstValue;",
@@ -286,7 +312,9 @@ def generate_legacy_abi_and_bindings(
     ]
     # IOService has 272 virtual slots on macOS 27.3 (slots 0..271); IOMobileFramebufferLegacy adds 272..483
     for idx in range(272, nslots):
-        if idx in NAMED_LEGACY_SLOTS:
+        if idx in DISPLAY_CONTROL_SLOTS:
+            hdr_lines.append(f"    virtual IOReturn {DISPLAY_CONTROL_SLOTS[idx][2]};")
+        elif idx in NAMED_LEGACY_SLOTS:
             hdr_lines.append(f"    virtual {NAMED_LEGACY_SLOTS[idx][1]};")
         else:
             hdr_lines.append(f"    virtual void opaque{idx}();")
@@ -342,7 +370,10 @@ def generate_legacy_abi_and_bindings(
         if idx in pure_set:
             continue
         target_va = slots[idx][0]
-        sym = LEGACY_MANGLED_OVERRIDES.get(idx, f"__ZN25IOMobileFramebufferLegacy9opaque{idx}Ev")
+        if idx in DISPLAY_CONTROL_SLOTS:
+            sym = DISPLAY_CONTROL_SLOTS[idx][0]
+        else:
+            sym = LEGACY_MANGLED_OVERRIDES.get(idx, f"__ZN25IOMobileFramebufferLegacy9opaque{idx}Ev")
         emit_trampoline(sym, target_va)
 
     # 11 IOSurface / IOMFB helper trampolines
@@ -442,6 +473,21 @@ def make_late(objcopy: str, obj_path: Path, src_name: str) -> Path:
     return late
 
 
+def prepare_legacy_display_source(source: Path, output: Path):
+    text = source.read_text(encoding="utf-8")
+    replacements = [
+        (f"IOReturn {old} override", f"IOReturn {new} override")
+        for _, old, new in DISPLAY_CONTROL_SLOTS.values()
+    ]
+    replacements.append(("uint32_t colorRemapMode=6;",
+                         "DisplayColorRemapMode colorRemapMode = static_cast<DisplayColorRemapMode>(6);"))
+    for old, new in replacements:
+        if text.count(old) != 1:
+            raise ValueError(f"Expected one display ABI definition in {source}: {old}")
+        text = text.replace(old, new, 1)
+    output.write_text(text, encoding="utf-8")
+
+
 def compile_from_recipe(rec: dict, src: Path, obj: Path, extra_flags: list[str]):
     cmd = []
     args = rec["arguments"]
@@ -527,7 +573,6 @@ def main():
     gop_out.mkdir(exist_ok=True)
     _, bind_s, abs_s, legacy_slots = generate_legacy_abi_and_bindings(kc_raw, slide, gop_out)
 
-    # Copy NativeLegacyDisplay.cpp & stub/headers
     gop_incs = [
         f"-I{gop_out}",
         f"-I{tree / 'drivers/GopFramebuffer'}",
@@ -536,8 +581,11 @@ def main():
         "-DNATIVE_LEGACY_CANCEL_SWAPS=1",
         "-DNATIVE_LEGACY_DEFAULT_SURFACE=1",
     ]
+    original_disp = mali_repo / "drivers/display/NativeLegacyDisplay.cpp"
+    disp_src = gop_out / original_disp.name
+    prepare_legacy_display_source(original_disp, disp_src)
     disp_o = gop_out / "NativeLegacyDisplay.o"
-    compile_from_recipe(cxx_rec, mali_repo / "drivers/display/NativeLegacyDisplay.cpp", disp_o, gop_incs)
+    compile_from_recipe(cxx_rec, disp_src, disp_o, [*gop_incs, "-iquote", str(original_disp.parent)])
     disp_pac = align_object_pac(disp_o, "__ZTV19NativeLegacyDisplay", legacy_slots, IOMFB_BASE_PAC_FIXES)
     disp_late = make_late(objcopy, disp_pac, "NativeLegacyDisplay.cpp")
 

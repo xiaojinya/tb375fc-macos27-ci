@@ -1,5 +1,18 @@
 # PROJECT_STATUS.md — 项目当前进度状态
 
+## 2027-01-01 Wave 2 CI 复核
+
+- 据用户交接，Run #16 已在本机 12 GiB `TB375FC` 裸机启动到 `macOS 27.3 (26C5035r)` 多用户文本控制台，仍待验证图形桌面。实机证据由用户指向 `backups/截图/`。本次复核范围为 Wave 2 CI。
+- [GitHub Actions Run 53018072273](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53018072273) 对应 `8be2cb9`。内核任务 `164164114673` 在 `NativeLegacyDisplay.cpp` 报 6 个 `override` 错误。此前 bootstrap 链接按上游设计发生在构建驱动归档之前，后续最终链接尚未执行。完整日志见 `logs/gh_run_53018072273_164164114673.log:1304`，26C5035r 槽位证据见 `logs/legacy_vtable_slots_26C5035r.txt:19`。
+- PanVK 任务 `164164114255` 在 15 分钟后取消，Runner 为空且无执行步骤，日志接口返回 404。API 未给出取消原因。上一轮 `mesa_clc` 失败见 `logs/gh_run_53016462275_164158759032.log:826`，本轮 Meson 参数尚无执行结果。
+- Rust 桥有可从源码确认的构建缺口。`scripts/macos/build_tb375fc_panvk_metal.py:185` 仅复制桥入口，缺少同目录模块、AIR 编译期输入、依赖声明和 `arm64e` 目标配置。固定上游 `8d507ac` 的构建入口使用 Rust 1.98.0、`rust-src` 和 `build-std`，并校验 translator 补丁状态。Wave 2 无新镜像。
+
+### 独立显示与 PanVK 本地修订
+
+- 显示生成器将六个 26C5035r 方法放回原虚表槽位并校验内核集合符号地址。编译前另存一份与基类精确签名一致的显示驱动源码。Clang arm64e 样例编译确认六个覆盖和六个基类引用，见 `logs/wave2_local_abi_meson.log`。
+- PanVK 按 Meson 目标元数据构建三个本机工具，经 native file 将绝对路径交给交叉构建。`--panvk-only` 可独立输出 dylib。WSL 样例验证了三个可执行目标的构建、交叉配置的确切路径解析及共享库目标的构建。固定 Mesa 源码的 29 个受补丁影响文件均通过补丁应用检查，见 `logs/wave2_local_abi_meson.log` 与 `logs/wave2_local_mesa_patch.log`。
+- Rust/C FFI 只验证最小样例。Rust 对象走直接 C 调用，Clang 20 arm64e 对象的回调走 `braaz`。本机 LLD 链出的试验 dylib 标记为 `ARM64 ALL`，未通过最终架构验收。完整的 arm64e 链接与加载留待 macOS 工具链，见 `logs/wave2_local_authenticated_ffi.log`。
+
 - **最后更新**：2026-12-31（🎉 **历史性里程碑：`macOS 27.3 (26C5035r)` XNU 内核已在 12 GiB 联想小新 Pad Pro 12.7 (`TB375FC`) 裸机 0 Panic 跑通至 `bsd_init()` → `Waiting on boot-uuid-media`！**）
 - **当前阶段**（2026-12-31）：M0–M6 与 XNU 实机首启全部通关！已实机验证 `091` 原厂 LK → Post-EndOfDxe UEFI（`uefi-boot-12gb-vboot-endofdxe.img`, `c911113d`）→ `Tb375fcRamDisk`（`0x66F00000`）→ `UniXNU` → `XnuLz.efi`（`-v serial=0 vc-text=1`）→ `DarwinBoot`（`SIZE_256MB`）→ `macOS 27.3` XNU（`vc_colors` Alpha 修补 `0x00RRGGBB→0xFFRRGGBB`, `vendor_boot-macos27-12gb.img` `5e862b4b`），0 Panic 完整输出 `AMFI`、`ACM`、`CoreAnalyticsHub`、`APFS v3288.60.7`、`ASP` 日志并进入 `rooting via boot-uuid` 等待 APFS 系统根卷。详见[四步排障手册](docs/17_TB375FC_UEFI启动回归与macOS内核加载排障.md)。下一阶段：**方案 B（全内置 256 GB UFS LUN2 安全尾部区间）** 准备 `macOS 27.3` APFS 系统根卷与 Mali-G615 PanVK 图形栈。
 - **工作区路径**：`m:\jinxuemeng-fndrive\codex\pad2macos`

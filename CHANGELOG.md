@@ -1,5 +1,11 @@
 # CHANGELOG.md — 项目变更日志
 
+## 2027-01-01 Wave 2 CI 复核
+
+- 核对 `8be2cb9` 的 [GitHub Actions Run 53018072273](https://github.com/xiaojinya/tb375fc-macos27-ci/actions/runs/53018072273)，保存完整内核任务日志至 `logs/gh_run_53018072273_164164114673.log`。记录 6 个显示 ABI 编译错误、PanVK 调度阶段取消及 Rust 桥构建输入缺口。此次变更仅更新交接文档并保存日志。
+- 后续本地修订补齐六个显示虚函数槽位及链接符号。PanVK 通过 Meson 目标元数据构建，并新增独立构建入口。Rust/C 经认证的 FFI 完成对象级验证，Apple 最终链接留待后续。
+- 新增手动触发的独立图形验证工作流，在 macOS 上检查 PanVK dylib 及最小 Rust/C FFI 的架构与回调指令。
+
 ## [0.4.0] - 2026-12-31（史诗级里程碑：`macOS 27.3` XNU 裸机实机 0 Panic 启动至 `Waiting on boot-uuid-media`！）
 
 ### Verified on Hardware (TB375FC 12 GiB Tianma)

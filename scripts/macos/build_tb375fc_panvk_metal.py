@@ -30,6 +30,21 @@ def read(cmd):
     return subprocess.check_output([str(c) for c in cmd], text=True).strip()
 
 
+def build_meson_targets(build_dir, target_type, names, env):
+    targets = json.loads(read(["meson", "introspect", "--targets", build_dir]))
+    outputs = {}
+    for name in names:
+        matches = [target for target in targets if target["name"] == name and target["type"] == target_type]
+        if len(matches) != 1 or len(matches[0]["filename"]) != 1:
+            raise SystemExit(f"Expected one {target_type} output for {name} in Meson build {build_dir}")
+        outputs[name] = build_dir / matches[0]["filename"][0]
+    run(["ninja", "-C", build_dir, *(path.relative_to(build_dir) for path in outputs.values())], env=env)
+    for path in outputs.values():
+        if not path.is_file():
+            raise SystemExit(f"Missing Meson build output: {path}")
+    return outputs
+
+
 def git_fetch_commit(url: str, commit: str, dst: Path):
     if dst.exists():
         shutil.rmtree(dst)
@@ -53,24 +68,26 @@ def write_trustcache_v2(cdhashes_hex: list[str], out_path: Path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--framework", required=True, type=Path)
+    ap.add_argument("--framework", type=Path)
+    ap.add_argument("--panvk-only", action="store_true", help="Build and export the standalone PanVK dylib")
     ap.add_argument("--mali-panvk", required=True, type=Path)
     ap.add_argument("--work", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
 
-    fw = args.framework.resolve()
+    if not args.panvk_only and args.framework is None:
+        ap.error("--framework is required for the full bundle build")
     mali = args.mali_panvk.resolve()
     work = args.work.resolve()
     out = args.out.resolve()
+    if args.panvk_only and any((work / name).exists() for name in ("mesa-src", "build-host-clc", "build-panvk-arm64e")):
+        ap.error("--panvk-only needs a fresh Mesa work directory")
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
 
     sdk = read(["xcrun", "--sdk", "macosx", "--show-sdk-path"])
     find = lambda tool: read(["xcrun", "--sdk", "macosx", "--find", tool])
     llvm_prefix = read(["brew", "--prefix", "llvm"])
-    objcopy = Path(llvm_prefix) / "bin/llvm-objcopy"
-    assert objcopy.is_file(), f"Missing {objcopy}"
 
     # 1. Clone & patch Mesa @ 85fda3b for Darwin PanVK v11
     print("=== [1/4] Cloning & Patching Mesa PanVK v11 ===", flush=True)
@@ -105,6 +122,8 @@ def main():
     ])
     host_env["LDFLAGS"] = f"-L{llvm_prefix}/lib"
     host_env["CPPFLAGS"] = f"-I{llvm_prefix}/include"
+    # Mesa emits mesa_clc and vtn_bindgen2 with install-mesa-clc enabled.
+    # Keep Panfrost enabled to enter its CLC subdirectory and use the Darwin shim.
     run([
         "meson", "setup", host_clc, mesa_src,
         "-Dgallium-drivers=", "-Dvulkan-drivers=panfrost",
@@ -116,12 +135,14 @@ def main():
         "-Dxmlconfig=disabled", "-Dlibunwind=disabled", "-Dzstd=disabled", "-Dexpat=disabled",
         "-Dbuildtype=release",
     ], env=host_env)
-    run([
-        "ninja", "-C", host_clc,
-        "src/compiler/clc/mesa_clc",
-        "src/compiler/spirv/vtn_bindgen2",
-        "src/panfrost/clc/panfrost_compile",
-    ], env=host_env)
+    host_tools = build_meson_targets(
+        host_clc, "executable", ("mesa_clc", "vtn_bindgen2", "panfrost_compile"), host_env,
+    )
+    native_file = work / "mesa-panvk-tools.native"
+    native_file.write_text(
+        "[binaries]\n" + "".join(f"{name} = {str(path)!r}\n" for name, path in host_tools.items()),
+        encoding="utf-8",
+    )
 
     cross_flags = ["-target", "arm64e-apple-macos15.0", "-isysroot", sdk, "-fstack-protector-strong", "-DPANTHOR_DARWIN=1"]
     cross_file = work / "mesa-panvk-arm64e.cross"
@@ -148,15 +169,10 @@ def main():
     )
     panvk_dir = work / "build-panvk-arm64e"
     panvk_env = os.environ.copy()
-    panvk_env["PATH"] = ":".join([
-        str(host_clc / "src/compiler/clc"),
-        str(host_clc / "src/compiler/spirv"),
-        str(host_clc / "src/panfrost/clc"),
-        panvk_env.get("PATH", ""),
-    ])
     panvk_env.update(CC=find("clang"), CXX=find("clang++"), CFLAGS="", CXXFLAGS="", CPPFLAGS="", LDFLAGS="")
     run([
-        "meson", "setup", panvk_dir, mesa_src, "--wrap-mode=nodownload", "--cross-file", cross_file,
+        "meson", "setup", panvk_dir, mesa_src, "--wrap-mode=nodownload",
+        "--native-file", native_file, "--cross-file", cross_file,
         "-Dgallium-drivers=", "-Dvulkan-drivers=panfrost", "-Dplatforms=macos",
         "-Dmesa-clc=system", "-Dprecomp-compiler=system",
         "-Dglx=disabled", "-Degl=disabled", "-Dgbm=disabled",
@@ -166,12 +182,18 @@ def main():
         "-Dlibunwind=disabled", "-Dlmsensors=disabled", "-Dvalgrind=disabled",
         "-Dexpat=disabled", "-Dzstd=disabled", "-Dbuildtype=release", "-Db_ndebug=true",
     ], env=panvk_env)
-    run(["ninja", "-C", panvk_dir, "src/panfrost/vulkan/libvulkan_panfrost.dylib"], env=panvk_env)
-    panvk_dylib = panvk_dir / "src/panfrost/vulkan/libvulkan_panfrost.dylib"
-    assert panvk_dylib.is_file()
+    panvk_dylib = build_meson_targets(
+        panvk_dir, "shared library", ("vulkan_panfrost",), panvk_env,
+    )["vulkan_panfrost"]
     print(f"PASS: built {panvk_dylib} ({panvk_dylib.stat().st_size:,} B)", flush=True)
+    if args.panvk_only:
+        shutil.copyfile(panvk_dylib, out / panvk_dylib.name)
+        return
 
     # 3. Clone & patch metal2vulkan @ 87a869f and build Rust libadreno_metal_bridge.a
+    fw = args.framework.resolve()
+    objcopy = Path(llvm_prefix) / "bin/llvm-objcopy"
+    assert objcopy.is_file(), f"Missing {objcopy}"
     print("=== [3/4] Building metal2vulkan 87a869f Rust Bridge (arm64e) ===", flush=True)
     m2v_src = work / "metal2vulkan"
     git_fetch_commit(M2V_REPO, M2V_COMMIT, m2v_src)

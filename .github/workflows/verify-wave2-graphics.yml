@@ -1,0 +1,108 @@
+name: Verify standalone TB375FC graphics
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  panvk:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: liimagination/UniXNU-tb375fc
+          ref: 200084e88e30224d09bc71755975a9e5ffff2b10
+          path: mali-panvk
+          persist-credentials: false
+
+      - name: Install PanVK build tools
+        run: |
+          set -euo pipefail
+          xcode_app=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "DEVELOPER_DIR=$xcode_app/Contents/Developer" >> "$GITHUB_ENV"
+          brew install llvm libclc glslang spirv-tools spirv-llvm-translator pkg-config
+          python3 -m venv "$RUNNER_TEMP/panvk-venv"
+          "$RUNNER_TEMP/panvk-venv/bin/python" -m pip install meson ninja mako pyyaml packaging ply setuptools
+          echo "$RUNNER_TEMP/panvk-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Build and inspect standalone PanVK
+        run: |
+          set -euo pipefail
+          python3 scripts/macos/build_tb375fc_panvk_metal.py \
+            --panvk-only \
+            --mali-panvk mali-panvk \
+            --work "$RUNNER_TEMP/panvk-work" \
+            --out "$RUNNER_TEMP/panvk-out"
+          dylib="$RUNNER_TEMP/panvk-out/libvulkan_panfrost.dylib"
+          xcrun lipo -verify_arch arm64e "$dylib"
+          xcrun otool -hv "$dylib"
+
+  authenticated-ffi:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Link arm64e Rust to an authenticated C callback
+        run: |
+          set -euo pipefail
+          xcode_app=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          export DEVELOPER_DIR="$xcode_app/Contents/Developer"
+          export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+          export MACOSX_DEPLOYMENT_TARGET=15.0
+          rustup toolchain install 1.101.0 --profile minimal --component rust-src
+
+          cd "$RUNNER_TEMP"
+          mkdir -p authenticated-ffi/src
+          cd authenticated-ffi
+          cat > Cargo.toml <<'TOML'
+          [package]
+          name = "wave2-ffi-probe"
+          version = "0.0.0"
+          edition = "2024"
+
+          [profile.release]
+          panic = "abort"
+          TOML
+          cat > src/lib.rs <<'RUST'
+          #![no_std]
+
+          unsafe extern "C" {
+              fn wave2_call_authenticated(value: u32) -> u32;
+          }
+
+          #[unsafe(no_mangle)]
+          pub extern "C" fn wave2_rust_entry(value: u32) -> u32 {
+              unsafe { wave2_call_authenticated(value) }
+          }
+          RUST
+          cat > authenticated.c <<'C'
+          typedef unsigned (*wave2_callback)(unsigned);
+          static wave2_callback volatile current_callback;
+
+          void wave2_set_callback(wave2_callback callback) {
+              current_callback = callback;
+          }
+
+          unsigned wave2_call_authenticated(unsigned value) {
+              wave2_callback callback = current_callback;
+              return callback(value);
+          }
+          C
+          RUSTC_BOOTSTRAP=1 cargo +1.101.0 rustc --lib --release --target arm64e-apple-darwin \
+            -Z build-std=core -- --emit=obj
+          rust_object=$(find target/arm64e-apple-darwin/release -name 'wave2_ffi_probe-*.o' -print -quit)
+          test -n "$rust_object"
+          xcrun clang -target arm64e-apple-macos15.0 -O2 -fptrauth-calls -c authenticated.c -o authenticated.o
+          xcrun clang -target arm64e-apple-macos15.0 -dynamiclib authenticated.o "$rust_object" -o ffi-probe.dylib
+          xcrun lipo -verify_arch arm64e ffi-probe.dylib
+          xcrun otool -hv ffi-probe.dylib
+          xcrun otool -tvV ffi-probe.dylib | tee ffi-probe.dis
+          grep -Eq '[[:space:]]braaz[[:space:]]' ffi-probe.dis
